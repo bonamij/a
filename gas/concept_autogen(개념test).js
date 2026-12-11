@@ -183,17 +183,13 @@ const CONCEPT_CURRICULUM_BY_UNIT = {
   "7-2 확률의 계산": "또는(동시에 안 일어남)=덧셈 p+q, 동시에(독립)=곱셈 p×q, 비복원추출=종속시행.",
 };
 
-/**
- * 반이 "자동 출제 대상 소단원"을 아직 하나도 안 골랐을 때 쓰는 기본 학년이에요.
- * 여기 없는 반은 중2-2로 봐요(예전부터 그랬어요).
- * 선행하는 반은 여기 적어두면 선생님이 아무것도 안 눌러도 제 학년 문제만 받아요.
- */
-var CONCEPT_FALLBACK_GRADES_BY_CLASS = {
-  '화금중1': ['중1', '중2-1']   // 민창 — 중1이지만 중2-1 과정을 나가요
-};
-var CONCEPT_FALLBACK_GRADES = ['중2-2'];
+/* -------------------------------------------------------------
+   개념빈칸은 진도와 같은 단위로 돌아가요.
+   키 = 반 이름, 반이 없으면 's:학생id'  (관리자 앱 conceptKeyOf_ 와 같음)
+   키마다 "나가는 과정"을 하나 정하고, 그 과정의 소단원에서만 출제해요.
+------------------------------------------------------------- */
 
-/** 소단원 이름 앞의 학년 표시로 학년을 알아내요. 표시가 없으면 중2-2예요. */
+/** 소단원 이름 앞의 학년 표시로 과정을 알아내요. 표시가 없으면 중2-2예요. */
 function conceptUnitGrade_(unitName){
   var n = String(unitName || '');
   if(n.indexOf('중3-1 ') === 0) return '중3-1';
@@ -202,13 +198,40 @@ function conceptUnitGrade_(unitName){
   return '중2-2';
 }
 
-/** 설정이 없을 때 쓸 개념 요약 목록 */
-function conceptFallbackEntries_(target){
-  var cls = target && target.className;
-  var grades = (cls && CONCEPT_FALLBACK_GRADES_BY_CLASS[cls]) || CONCEPT_FALLBACK_GRADES;
-  var all = Object.keys(CONCEPT_CURRICULUM_BY_UNIT).map(function (u) { return [u, CONCEPT_CURRICULUM_BY_UNIT[u]]; });
-  var picked = all.filter(function (e) { return grades.indexOf(conceptUnitGrade_(e[0])) >= 0; });
-  return picked.length ? picked : all;
+function conceptKeyOfStudent_(s){
+  if(!s) return '';
+  return s.className || ('s:' + s.id);
+}
+/** 문제은행 아이템이 어느 키의 것인지. 예전 문제는 className 만 있어요. */
+function conceptItemKey_(item){ return (item && (item.targetKey || item.className)) || ''; }
+
+/** 그 과정의 소단원 [이름, 요약] 목록 */
+function conceptEntriesOfGrade_(grade){
+  if(!grade) return [];
+  return Object.keys(CONCEPT_CURRICULUM_BY_UNIT)
+    .filter(function (u) { return conceptUnitGrade_(u) === grade; })
+    .map(function (u) { return [u, CONCEPT_CURRICULUM_BY_UNIT[u]]; });
+}
+
+/** 진도 과정 → 개념 과정 (진도는 학기를 안 나눠요) */
+var PROGRESS_TO_CONCEPT_GRADE = { '중1': '중1', '중2': '중2-2', '중3': '중3-1' };
+
+/** 그 키가 나가는 과정. 관리자 앱에서 고른 값 → 진도 과정 → 반 이름 순으로 찾아요. */
+function conceptGradeOfKey_(key, data){
+  var st = (data && data.settings) || {};
+  var picked = (st.conceptGrade || {})[key];
+  if(picked && conceptEntriesOfGrade_(picked).length) return picked;
+  var prog = (st.unitProgressGrade || {})[key];
+  if(prog && conceptEntriesOfGrade_(prog).length) return prog;
+  if(prog && PROGRESS_TO_CONCEPT_GRADE[prog]) return PROGRESS_TO_CONCEPT_GRADE[prog];
+  var m = String(key).match(/중([1-3])/);
+  return (m && PROGRESS_TO_CONCEPT_GRADE['중' + m[1]]) || '';
+}
+
+/** 설정이 없을 때 쓸 개념 요약 목록 — 그 키의 과정 전체 */
+function conceptFallbackEntries_(target, data){
+  var key = (target && target.key) || (target && target.className) || '';
+  return conceptEntriesOfGrade_(conceptGradeOfKey_(key, data));
 }
 
 // 2026-09-18 변경: 검토 대기함을 거치지 않고 만든 문제를 바로 문제은행에 넣어요(선생님 결정).
@@ -246,42 +269,52 @@ function generateDailyConceptQuestions(){
 
   targets.forEach(target => {
     const label = conceptTargetLabel_(target);
-    const isClass = target.type === 'class';
+    // 옛 방식(conceptCurriculumUnits)으로 만들어진 반 대상도 반 이름이 곧 키예요.
+    const key = target.key || (target.type === 'class' ? target.className : '');
+    const isBank = !!key;                   // 키가 있으면 문제은행으로 바로 나가요
     try {
-      if(isClass){
-        const activeDays = (data.conceptActiveDays || {})[target.className];
+      if(isBank){
+        const activeDays = (data.conceptActiveDays || {})[key];
         if(activeDays && activeDays.length > 0 && activeDays.indexOf(todayDow) === -1){
           skipped.push(label + '(오늘 출제 요일 아님)');
           return;
         }
-        if(data.conceptBankItems.some(i => i.className === target.className && i.autoDate === todayKst)){
+        if(data.conceptBankItems.some(i => conceptItemKey_(i) === key && i.autoDate === todayKst)){
           skipped.push(label + '(오늘 이미 만듦)');
           return;
         }
       }
 
-      const targetKey = JSON.stringify(target);
+      const targetJson = JSON.stringify(target);
       const existing = [
-        ...data.conceptBankItems.filter(i => isClass ? i.className === target.className : JSON.stringify(i.target) === targetKey),
-        ...data.conceptDraftItems.filter(i => JSON.stringify(i.target) === targetKey)
+        ...data.conceptBankItems.filter(i => isBank ? conceptItemKey_(i) === key : JSON.stringify(i.target) === targetJson),
+        ...data.conceptDraftItems.filter(i => JSON.stringify(i.target) === targetJson)
       ].slice(-80); // 프롬프트가 너무 길어지지 않게 최근 문제만 겹침 방지에 써요
 
-      let activeUnitsForTarget = (data.conceptCurriculumUnits || []).filter(u => u.active && JSON.stringify(u.target) === targetKey);
-      if(activeUnitsForTarget.length === 0 && isClass){
-        const enabledNames = (data.conceptEnabledUnits && data.conceptEnabledUnits[target.className]) || [];
-        activeUnitsForTarget = enabledNames
-          .filter(name => CONCEPT_CURRICULUM_BY_UNIT[name])
+      let activeUnitsForTarget = (data.conceptCurriculumUnits || []).filter(u => u.active && JSON.stringify(u.target) === targetJson);
+      if(activeUnitsForTarget.length === 0 && isBank){
+        const grade = conceptGradeOfKey_(key, data);
+        const gradeUnits = conceptEntriesOfGrade_(grade).map(e => e[0]);
+        const enabledNames = (data.conceptEnabledUnits && data.conceptEnabledUnits[key]) || [];
+        // 고른 소단원 중 그 과정에 속한 것만 써요. 과정이 바뀌면 옛 선택은 무시돼요.
+        const within = enabledNames.filter(n => gradeUnits.indexOf(n) >= 0);
+        activeUnitsForTarget = (within.length ? within : gradeUnits)
           .map(name => ({ unitName: name, summary: CONCEPT_CURRICULUM_BY_UNIT[name] }));
+        if(activeUnitsForTarget.length === 0){
+          skipped.push(label + '(나가는 과정이 정해지지 않았어요)');
+          return;
+        }
       }
-      const questionsPerClass = (isClass && data.conceptDailyCounts && data.conceptDailyCounts[target.className]) || CONCEPT_AUTOGEN_CONFIG.QUESTIONS_PER_CLASS;
-      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, questionsPerClass);
+      const questionsPerClass = (isBank && data.conceptDailyCounts && data.conceptDailyCounts[key]) || CONCEPT_AUTOGEN_CONFIG.QUESTIONS_PER_CLASS;
+      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, questionsPerClass, data);
       if(newItems.length === 0) throw new Error('AI가 쓸 수 있는 문제를 하나도 돌려주지 않았어요.');
 
       newItems.forEach(item => {
-        if(isClass){
+        if(isBank){
           const bankItem = {
             id: ++idSeed,
-            className: target.className,
+            targetKey: key,
+            className: target.className || '',
             unit: item.unit || '',
             question: item.question,
             choices: item.choices,
@@ -307,7 +340,7 @@ function generateDailyConceptQuestions(){
         }
       });
       done.push(`${label} ${newItems.length}개`);
-      Logger.log(`[${label}] ${newItems.length}개 ${isClass ? '출제' : '검토 대기함에 추가'}`);
+      Logger.log(`[${label}] ${newItems.length}개 ${isBank ? '출제' : '검토 대기함에 추가'}`);
     } catch(err){
       failed.push(`${label}: ${err.message || err}`);
       Logger.log(`❌ [${label}] 생성 실패: ${err.message || err}`);
@@ -391,6 +424,7 @@ function maxId_(items){
 
 function conceptTargetLabel_(target){
   if(target.type === 'class') return target.className;
+  if(target.type === 'solo') return (target.label || '학생') + '(반 없음)';
   return '개별학생(' + (target.studentIds || []).join(',') + ')';
 }
 
@@ -408,19 +442,22 @@ function getActiveConceptTargets_(data){
   const classNamesWithUnits = new Set(
     activeUnits.filter(u => u.target.type === 'class').map(u => u.target.className)
   );
-  const fromCounts = Object.keys(data.conceptDailyCounts || {});
-  const fallbackClassNames = fromCounts.length > 0
-    ? fromCounts
-    : Array.from(new Set((data.students || []).map(s => s.className).filter(Boolean)));
-  fallbackClassNames.forEach(cn => {
-    if(!classNamesWithUnits.has(cn)) targets.push({ type:'class', className: cn });
+
+  // 반이 있는 학생은 반 단위로, 반이 없는 학생은 한 명씩 대상이 돼요.
+  const kids = (data.students || []);
+  const classNames = Array.from(new Set(kids.map(s => s.className).filter(Boolean)));
+  classNames.forEach(cn => {
+    if(!classNamesWithUnits.has(cn)) targets.push({ type:'class', className: cn, key: cn });
+  });
+  kids.filter(s => !s.className).forEach(s => {
+    targets.push({ type:'solo', key: 's:' + s.id, studentIds: [s.id], label: s.name });
   });
 
   return targets;
 }
 
 /** 기존 callGeminiWithRetry()를 그대로 재사용해서 문제를 생성해요 (텍스트만 필요, 사진 없음) */
-function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsForTarget, questionsPerClass){
+function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsForTarget, questionsPerClass, fallbackData){
   if(typeof callGeminiWithRetry !== 'function'){
     throw new Error('callGeminiWithRetry 함수를 찾을 수 없어요. 기존 Code.gs와 같은 프로젝트에 있는지 확인해주세요.');
   }
@@ -432,7 +469,7 @@ function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsFo
   // 예전엔 여기서 "전부"를 썼는데, 중1·중2-1 요약이 들어온 뒤로는 학년이 섞여서 바꿨어요.
   const unitEntries = (activeUnitsForTarget && activeUnitsForTarget.length > 0)
     ? activeUnitsForTarget.map(u => [u.unitName, u.summary])
-    : conceptFallbackEntries_(target);
+    : conceptFallbackEntries_(target, fallbackData);
 
   const curriculumText = unitEntries
     .map(([unit, summary]) => `[${unit}] ${summary}`)

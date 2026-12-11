@@ -984,11 +984,19 @@ function todayIsoDate(){
 }
 
 // 관리자 앱의 getTodaysConceptItems() 와 동일한 로직 (같은 날엔 같은 문제가 나가도록)
-function getTodaysConceptItemsForStudent(className, data){
-  const items = (data.conceptBankItems || []).filter(i => i.className === className).sort((a,b) => a.id - b.id);
+// 개념빈칸을 묶는 단위 — 관리자 앱의 conceptKeyOf_ 와 같아요.
+// 반이 있으면 반 이름, 반이 없으면 's:학생id'. 예전 문제는 targetKey 없이 className 만 있어요.
+function conceptKeyOf(student){
+  if(!student) return '';
+  return student.className || ('s:' + student.id);
+}
+function conceptItemKey(item){ return (item && (item.targetKey || item.className)) || ''; }
+
+function getTodaysConceptItemsForStudent(key, data){
+  const items = (data.conceptBankItems || []).filter(i => conceptItemKey(i) === key).sort((a,b) => a.id - b.id);
   if(items.length === 0) return [];
-  if(!isConceptActiveToday(className, data)) return [];
-  const perDay = (data.conceptDailyCounts && data.conceptDailyCounts[className]) || 5;
+  if(!isConceptActiveToday(key, data)) return [];
+  const perDay = (data.conceptDailyCounts && data.conceptDailyCounts[key]) || 5;
   // 2026-09-08 수정: 한국시간(KST) 자정 기준으로 하루가 바뀌도록.
   // 2026-09-18: 그날 AI가 자동 출제한 문제(autoDate=오늘)를 먼저 내고, 모자라면 나머지를 돌려가며 채워요.
   const kstNow = Date.now() + 9 * 3600 * 1000;
@@ -1003,16 +1011,16 @@ function getTodaysConceptItemsForStudent(className, data){
 }
 
 // 관리자 앱에서 설정한 요일에만 출제 (설정 안 했으면 매일)
-function isConceptActiveToday(className, data){
-  const activeDays = data.conceptActiveDays && data.conceptActiveDays[className];
+function isConceptActiveToday(key, data){
+  const activeDays = data.conceptActiveDays && data.conceptActiveDays[key];
   if(!activeDays || activeDays.length === 0) return true;
   const todayDow = new Date().getDay(); // 0=일 ... 6=토
   return activeDays.includes(todayDow);
 }
 
 // 관리자 앱에서 요일을 지정했으면 그 개수, 안 했으면 기존 기본값(3회) 유지
-function getConceptWeeklyGoal(className, data){
-  const activeDays = data.conceptActiveDays && data.conceptActiveDays[className];
+function getConceptWeeklyGoal(key, data){
+  const activeDays = data.conceptActiveDays && data.conceptActiveDays[key];
   if(activeDays && activeDays.length > 0) return activeDays.length;
   return 3;
 }
@@ -1032,15 +1040,16 @@ function buildStudentConceptQuiz(student, data){
   const bankById = {};
   (data.conceptBankItems || []).forEach(i => { bankById[i.id] = i; });
 
+  const myKey = conceptKeyOf(student);
   const outstandingIds = getOutstandingWrongIds(student.id, data);
-  const rotationItems = getTodaysConceptItemsForStudent(student.className, data);
-  const perDay = (data.conceptDailyCounts && data.conceptDailyCounts[student.className]) || 5;
+  const rotationItems = getTodaysConceptItemsForStudent(myKey, data);
+  const perDay = (data.conceptDailyCounts && data.conceptDailyCounts[myKey]) || 5;
 
   const seen = new Set();
   const merged = [];
   Array.from(outstandingIds).forEach(id => {
     const item = bankById[id];
-    if(item && item.className === student.className && !seen.has(item.id)){
+    if(item && conceptItemKey(item) === myKey && !seen.has(item.id)){
       merged.push(Object.assign({}, item, { isReview:true }));
       seen.add(item.id);
     }
@@ -1063,7 +1072,7 @@ function studentWeeklyConceptCount(studentId, data){
 let conceptQuizSession = null; // { student, questions, idx, results:{} }
 
 function renderConceptQuizDashboard(student, data){
-  const weeklyGoal = getConceptWeeklyGoal(student.className, data);
+  const weeklyGoal = getConceptWeeklyGoal(conceptKeyOf(student), data);
   const weeklyCount = studentWeeklyConceptCount(student.id, data);
   const doneCount = Math.min(weeklyCount, weeklyGoal);
 
@@ -1083,7 +1092,7 @@ function renderConceptQuizDashboard(student, data){
       ${weeklyCount >= weeklyGoal ? '이번 주 목표를 달성했어요! 👍' : `수업 전까지 ${weeklyGoal - weeklyCount}회 더 풀어봐요.`}
     </div>`;
 
-  if(!isConceptActiveToday(student.className, data)){
+  if(!isConceptActiveToday(conceptKeyOf(student), data)){
     return `${weekBlock}<div class="cq-empty">오늘은 개념빈칸 테스트가 없는 날이에요. 다음 출제일에 다시 확인해주세요.</div>`;
   }
 
@@ -1105,7 +1114,7 @@ function renderConceptQuizDashboard(student, data){
 function startConceptQuiz(studentId){
   const student = (currentData.students || []).find(s => s.id === studentId);
   if(!student) return;
-  if(!isConceptActiveToday(student.className, currentData)) return;
+  if(!isConceptActiveToday(conceptKeyOf(student), currentData)) return;
   const questions = buildStudentConceptQuiz(student, currentData);
   if(questions.length === 0) return;
   conceptQuizSession = {
