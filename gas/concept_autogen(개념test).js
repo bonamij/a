@@ -228,6 +228,24 @@ function conceptGradeOfKey_(key, data){
   return (m && PROGRESS_TO_CONCEPT_GRADE['중' + m[1]]) || '';
 }
 
+/* 지난 과정 복습 — settings.conceptReview = { '화금중1': { grade:'중1', units:[...], perDay:2 } }
+   units 가 비어 있으면 그 과정 전체를 뜻해요. */
+function conceptReviewConfig_(key, data){
+  var map = ((data && data.settings) || {}).conceptReview || {};
+  var r = map[key];
+  if(!r || typeof r !== 'object' || !r.grade) return null;
+  var perDay = Math.max(0, Math.min(10, Number(r.perDay) || 0));
+  if(!perDay) return null;
+  var entries = conceptEntriesOfGrade_(r.grade);
+  if(!entries.length) return null;
+  var picked = entries;
+  if(Array.isArray(r.units) && r.units.length){
+    picked = entries.filter(function(e){ return r.units.indexOf(e[0]) >= 0; });
+    if(!picked.length) picked = entries;
+  }
+  return { grade: r.grade, perDay: perDay, entries: picked };
+}
+
 /** 설정이 없을 때 쓸 개념 요약 목록 — 그 키의 과정 전체 */
 function conceptFallbackEntries_(target, data){
   var key = (target && target.key) || (target && target.className) || '';
@@ -306,7 +324,12 @@ function generateDailyConceptQuestions(){
         }
       }
       const questionsPerClass = (isBank && data.conceptDailyCounts && data.conceptDailyCounts[key]) || CONCEPT_AUTOGEN_CONFIG.QUESTIONS_PER_CLASS;
-      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, questionsPerClass, data);
+      // 지난 과정 복습을 켜 뒀으면 하루치 중 몇 개를 복습으로 돌려요.
+      const reviewCfg = isBank ? conceptReviewConfig_(key, data) : null;
+      const reviewCount = reviewCfg ? Math.min(reviewCfg.perDay, questionsPerClass - 1) : 0;
+      const mainCount = questionsPerClass - Math.max(0, reviewCount);
+
+      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, mainCount, data);
       if(newItems.length === 0) throw new Error('AI가 쓸 수 있는 문제를 하나도 돌려주지 않았어요.');
 
       newItems.forEach(item => {
@@ -339,8 +362,39 @@ function generateDailyConceptQuestions(){
           newDraftItems.push(draftItem);
         }
       });
-      done.push(`${label} ${newItems.length}개`);
-      Logger.log(`[${label}] ${newItems.length}개 ${isBank ? '출제' : '검토 대기함에 추가'}`);
+      // 복습 문제는 따로 만들어서 review 표를 붙여요. 여기서 실패해도 본과정 문제는 살려요.
+      let reviewMade = 0;
+      if(reviewCount > 0){
+        try {
+          const rvUnits = reviewCfg.entries.map(function(e){ return { unitName: e[0], summary: e[1] }; });
+          const rvExisting = data.conceptBankItems.filter(function(i){ return conceptItemKey_(i) === key && i.review; }).slice(-60);
+          const rvItems = generateConceptQuestionsForTarget_(target, rvExisting, rvUnits, reviewCount, data);
+          rvItems.forEach(function(item){
+            const bankItem = {
+              id: ++idSeed,
+              targetKey: key,
+              className: target.className || '',
+              unit: item.unit || '',
+              question: item.question,
+              choices: item.choices,
+              correctIndex: item.correctIndex,
+              review: true,
+              reviewGrade: reviewCfg.grade,
+              autoDate: todayKst,
+              source: 'ai',
+              createdAt: new Date().toISOString()
+            };
+            if(item.example) bankItem.example = item.example;
+            newBankItems.push(bankItem);
+          });
+          reviewMade = rvItems.length;
+        } catch(rvErr){
+          Logger.log(`⚠️ [${label}] ${reviewCfg.grade} 복습 문제는 못 만들었어요: ${rvErr.message || rvErr}`);
+        }
+      }
+
+      done.push(`${label} ${newItems.length + reviewMade}개`);
+      Logger.log(`[${label}] ${newItems.length}개${reviewMade ? ' + ' + reviewCfg.grade + ' 복습 ' + reviewMade + '개' : ''} ${isBank ? '출제' : '검토 대기함에 추가'}`);
     } catch(err){
       failed.push(`${label}: ${err.message || err}`);
       Logger.log(`❌ [${label}] 생성 실패: ${err.message || err}`);

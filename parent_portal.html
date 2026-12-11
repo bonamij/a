@@ -992,6 +992,29 @@ function conceptKeyOf(student){
 }
 function conceptItemKey(item){ return (item && (item.targetKey || item.className)) || ''; }
 
+// 선생님이 정한 "지난 과정 복습" 설정 (settings.conceptReview)
+function conceptReviewSetting(key, data){
+  const map = (data.settings && data.settings.conceptReview) || {};
+  const r = map[key];
+  if(!r || typeof r !== 'object' || !r.grade) return null;
+  const perDay = Math.max(0, Math.min(10, Number(r.perDay) || 0));
+  if(!perDay) return null;
+  return { grade: r.grade, perDay: perDay };
+}
+
+/** 오늘 자동 출제된 문제를 먼저, 모자라면 나머지를 날짜 기준으로 돌려가며 뽑아요. */
+function pickConceptItems(list, n, kstNow){
+  if(n <= 0 || !list.length) return [];
+  const kstToday = new Date(kstNow).toISOString().slice(0, 10);
+  const fresh = list.filter(i => i.autoDate === kstToday).slice(0, n);
+  const rest = list.filter(i => i.autoDate !== kstToday);
+  const need = Math.min(n - fresh.length, rest.length);
+  const startIdx = rest.length ? (Math.floor(kstNow / 86400000) * n) % rest.length : 0;
+  const out = fresh.slice();
+  for(let i = 0; i < need; i++) out.push(rest[(startIdx + i) % rest.length]);
+  return out;
+}
+
 function getTodaysConceptItemsForStudent(key, data){
   const items = (data.conceptBankItems || []).filter(i => conceptItemKey(i) === key).sort((a,b) => a.id - b.id);
   if(items.length === 0) return [];
@@ -999,15 +1022,13 @@ function getTodaysConceptItemsForStudent(key, data){
   const perDay = (data.conceptDailyCounts && data.conceptDailyCounts[key]) || 5;
   // 2026-09-08 수정: 한국시간(KST) 자정 기준으로 하루가 바뀌도록.
   // 2026-09-18: 그날 AI가 자동 출제한 문제(autoDate=오늘)를 먼저 내고, 모자라면 나머지를 돌려가며 채워요.
+  // 2026-12-12: 지난 과정 복습(review) 문제는 따로 떼어서 정해진 개수만큼만 섞어요.
   const kstNow = Date.now() + 9 * 3600 * 1000;
-  const kstToday = new Date(kstNow).toISOString().slice(0, 10);
-  const fresh = items.filter(i => i.autoDate === kstToday).slice(0, perDay);
-  const rest = items.filter(i => i.autoDate !== kstToday);
-  const need = Math.min(perDay - fresh.length, rest.length);
-  const startIdx = rest.length ? (Math.floor(kstNow / 86400000) * perDay) % rest.length : 0;
-  const result = fresh.slice();
-  for(let i = 0; i < need; i++) result.push(rest[(startIdx + i) % rest.length]);
-  return result;
+  const rv = conceptReviewSetting(key, data);
+  const reviewN = rv ? Math.min(rv.perDay, perDay) : 0;
+  const reviewPicked = pickConceptItems(items.filter(i => i.review), reviewN, kstNow);
+  const mainPicked = pickConceptItems(items.filter(i => !i.review), perDay - reviewPicked.length, kstNow);
+  return mainPicked.concat(reviewPicked);
 }
 
 // 관리자 앱에서 설정한 요일에만 출제 (설정 안 했으면 매일)
@@ -1056,7 +1077,7 @@ function buildStudentConceptQuiz(student, data){
   });
   rotationItems.forEach(item => {
     if(!seen.has(item.id)){
-      merged.push(Object.assign({}, item, { isReview:false }));
+      merged.push(Object.assign({}, item, { isReview:false, isPrevGrade: !!item.review }));
       seen.add(item.id);
     }
   });
@@ -1102,10 +1123,13 @@ function renderConceptQuizDashboard(student, data){
   }
 
   const reviewCount = items.filter(i => i.isReview).length;
+  const prevCount = items.filter(i => i.isPrevGrade).length;
+  const prevGrade = (conceptReviewSetting(conceptKeyOf(student), data) || {}).grade || '';
 
   return `
     ${weekBlock}
     ${reviewCount > 0 ? `<div class="cq-status pending">🔁 지난번에 틀렸던 ${reviewCount}개 문제가 오늘 다시 나와요.</div>` : ''}
+    ${prevCount > 0 ? `<div class="cq-status">📘 ${escapeHtml(prevGrade)} 복습 ${prevCount}개가 같이 나와요.</div>` : ''}
     ${items.some(i => i.example) ? '<div class="cq-status">✏️ 개념을 푼 뒤 유제까지 풀면 끝나요. 틀린 건 그 자리에서 한 번 더 나와요.</div>' : ''}
     <button type="button" class="btn" onclick="startConceptQuiz(${student.id})">오늘의 문제 ${items.length}개 풀기</button>
   `;
@@ -1170,6 +1194,7 @@ function cqBuildExamples_(s){
     .map(q => ({
       id: q.id,
       unit: q.unit,
+      isPrevGrade: q.isPrevGrade,
       question: q.example.question,
       choices: q.example.choices,
       correctIndex: q.example.correctIndex,
@@ -1230,6 +1255,7 @@ function renderConceptQuizQuestion(){
     ${phase.tag ? `<span class="cq-tag review">${phase.tag}</span>` : ''}
     ${q.unit ? `<span class="cq-tag">${escapeHtml(q.unit)}</span>` : ''}
     ${(s.phase === 'main' && q.isReview) ? `<span class="cq-tag review">🔁 복습</span>` : ''}
+    ${(s.phase === 'main' && q.isPrevGrade) ? `<span class="cq-tag review">📘 지난 과정 복습</span>` : ''}
     <div class="cq-question">${escapeHtml(q.question).replace('___', '<span class="cq-blank">&nbsp;&nbsp;&nbsp;&nbsp;</span>')}</div>
     <div class="cq-options">${optionsHtml}</div>
     ${feedbackHtml}

@@ -431,6 +431,30 @@
   }
 
   /* 반별 단원 진도 */
+  .crv{ font-family:'Noto Sans KR',sans-serif; }
+  .crv-box{ border-top:1px dashed var(--line); margin-top:12px; padding-top:12px; }
+  .crv-head{ display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:8px; }
+  .crv-head strong{ font-size:12px; }
+  .crv-head select, .crv-head input{ padding:5px 8px; border:1px solid var(--line); border-radius:6px; font-size:12px; }
+  .crv-head input{ width:56px; }
+  .crv-word{ font-size:11.5px; color:var(--ink-soft); }
+  .crv-note{ font-size:11.5px; color:var(--ink-soft); margin-bottom:6px; }
+  .crv-warn{ font-size:11.5px; color:#B4472B; }
+  .crv-ch{ margin-bottom:6px; }
+  .crv-ch > b{ display:block; font-size:10.5px; font-weight:700; color:var(--ink-soft); margin-bottom:3px; }
+  .crv-chips{ display:flex; gap:4px; flex-wrap:wrap; }
+  .crv-chip{ padding:3px 9px; font-size:11px; background:var(--cream-alt); color:var(--ink-soft); border-color:var(--line); }
+  .crv-chip.on{ background:var(--brand); color:#fff; border-color:var(--brand); }
+  .crv-tag{ font-size:10.5px; color:var(--brand-dark); background:var(--brand-soft); padding:2px 7px; border-radius:999px; }
+  .up-whole{ font-size:11.5px; color:var(--ink-soft); font-weight:600; font-family:'Noto Sans KR',sans-serif; margin-bottom:10px; }
+  .up-terms{ display:flex; gap:10px; flex-wrap:wrap; margin:0 0 14px; }
+  .up-term-card{ flex:1 1 160px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--cream-alt); font-family:'Noto Sans KR',sans-serif; }
+  .up-term-card.now{ border-color:var(--brand); background:var(--brand-soft); }
+  .up-term-name{ font-size:11.5px; font-weight:700; color:var(--ink-soft); }
+  .up-term-name span{ font-size:10px; font-weight:700; color:var(--brand-dark); background:var(--card); border-radius:999px; padding:1px 6px; margin-left:4px; }
+  .up-term-pct{ font-size:20px; font-weight:800; color:var(--brand-dark); line-height:1.2; margin-top:2px; }
+  .up-term-sub{ font-size:11px; color:var(--ink-soft); font-weight:600; }
+  .up-term-tag{ font-size:10.5px; font-weight:700; color:var(--ink-soft); background:var(--card); border-radius:999px; padding:1px 7px; margin-left:6px; }
   .up-bar{ height:10px; border-radius:999px; background:var(--line); overflow:hidden; margin:10px 0 4px; }
   .up-bar > i{ display:block; height:100%; background:var(--brand); border-radius:999px; transition:width .25s; }
   .up-head{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; font-family:'Noto Sans KR',sans-serif; }
@@ -2889,7 +2913,7 @@ function renderWeeklyReport_(){
     ? Object.entries(moods.reduce((m,v) => (m[v]=(m[v]||0)+1, m), {})).sort((a,b) => b[1]-a[1])[0]
     : null;
 
-  const prog = classProgressStat_(progressKeyOf_(student));
+  const prog = currentProgressTerm_(progressKeyOf_(student)) || classProgressStat_(progressKeyOf_(student));
 
   // ---- ① 날짜별 기록
   const days = [...new Set(atts.map(a => a.date).concat(tests.map(t => t.date)))].sort();
@@ -2989,7 +3013,7 @@ function renderWeeklyReport_(){
     '<div class="wr-box"><h4 style="font-size:13px; font-weight:800; margin:0 0 10px;"><i style="width:19px;height:19px;border-radius:50%;background:var(--wr-teal);color:#fff;font-size:11px;font-style:normal;display:inline-flex;align-items:center;justify-content:center;font-weight:800;margin-right:6px;">3</i>진도 현황</h4>' +
       (prog.total
         ? '<div class="wr-pct">' + prog.pct + '%</div>' +
-          '<div style="font-size:11px;color:var(--wr-soft);font-weight:600;margin-top:3px;">' + prog.done + ' / ' + prog.total + '개 소단원</div>' +
+          '<div style="font-size:11px;color:var(--wr-soft);font-weight:600;margin-top:3px;">' + (prog.term ? prog.term + ' ' : '') + prog.done + ' / ' + prog.total + '개 소단원</div>' +
           (prog.total <= 20
             ? '<div class="wr-pills">' + Array.from({length: prog.total}, (_, i) => '<span class="wr-pill ' + (i < prog.done ? 'on' : '') + '"></span>').join('') + '</div>'
             : '<div class="wr-mini" style="height:9px; margin:12px 0;"><i style="width:' + prog.pct + '%"></i></div>') +
@@ -3220,18 +3244,45 @@ function unitsOfClass_(key){
 }
 
 /** 보고서용: 그 반의 진도 {done, total, pct, lastUnit, nextUnit} */
-function classProgressStat_(className){
-  const units = unitsOfClass_(className);
+/** 그 과정에 있는 학기 목록 (고등 과정처럼 학기 구분이 없으면 빈 배열) */
+function progressTermsOfKey_(key){
+  const terms = [];
+  chaptersOfKey_(key).forEach(ch => {
+    const t = ch.term || '';
+    if(t && terms.indexOf(t) < 0) terms.push(t);
+  });
+  return terms;
+}
+
+/** term 을 주면 그 학기만, 안 주면 과정 전체 */
+function classProgressStat_(className, term){
+  const chapters = chaptersOfKey_(className).filter(ch => !term || (ch.term || '') === term);
+  const units = chapters.flatMap(ch => ch.units);
   const done = (unitProgressMap_()[className]) || {};
   const doneList = units.filter(u => done[u]);
   const lastUnit = doneList.length ? doneList[doneList.length - 1] : '';  // 교육과정 순서상 가장 멀리 나간 단원
   const nextUnit = units.find(u => !done[u]) || '';
   return {
+    term: term || '',
     done: doneList.length,
     total: units.length,
     pct: units.length ? Math.round(doneList.length / units.length * 100) : 0,
     lastUnit, nextUnit
   };
+}
+
+/** 학기별 통계 묶음. 학기 구분이 없는 과정이면 전체 하나만 돌려줘요. */
+function progressStatsByTerm_(key){
+  const terms = progressTermsOfKey_(key);
+  if(!terms.length) return [classProgressStat_(key)];
+  return terms.map(t => classProgressStat_(key, t));
+}
+
+/** 지금 나가고 있는 학기 — 아직 안 끝난 첫 학기 (다 끝났으면 마지막 학기) */
+function currentProgressTerm_(key){
+  const stats = progressStatsByTerm_(key).filter(s => s.total > 0);
+  if(!stats.length) return null;
+  return stats.find(s => s.done < s.total) || stats[stats.length - 1];
 }
 
 function refreshUnitProgressClasses_(){
@@ -3266,17 +3317,36 @@ function renderUnitProgress_(){
 
   const done = unitProgressMap_()[cls] || {};
   const st = classProgressStat_(cls);
+  const byTerm = progressStatsByTerm_(cls).filter(s => s.total > 0);
+  const cur = currentProgressTerm_(cls);
   const note = auto
     ? (grade === auto ? '' : ' · 학교 학년은 ' + escapeHtml(auto) + ', 선행 중')
     : '';
+
+  // 학기가 나뉜 과정이면 지금 나가는 학기를 크게, 나머지는 작게 보여줘요.
+  const headStat = cur || st;
+  const termCards = (byTerm.length > 1) ? `
+    <div class="up-terms">
+      ${byTerm.map(s => `
+        <div class="up-term-card${cur && s.term === cur.term ? ' now' : ''}">
+          <div class="up-term-name">${escapeHtml(s.term)}${cur && s.term === cur.term ? ' <span>진행 중</span>' : (s.done === s.total ? ' <span>완료</span>' : '')}</div>
+          <div class="up-term-pct">${s.pct}%</div>
+          <div class="up-term-sub">${s.done} / ${s.total}개</div>
+          <div class="up-bar" style="margin:6px 0 0;"><i style="width:${s.pct}%"></i></div>
+        </div>`).join('')}
+    </div>` : '';
+
   let lastTerm = '';
   box.innerHTML = `
-    <div class="up-head"><span class="up-pct">${st.pct}%</span><span class="up-sub">${st.done} / ${st.total}개 소단원 · ${escapeHtml(grade)}${st.nextUnit ? ' · 다음: ' + escapeHtml(st.nextUnit) : ' · 다 나갔어요'}${note}</span></div>
-    <div class="up-bar"><i style="width:${st.pct}%"></i></div>
+    <div class="up-head"><span class="up-pct">${headStat.pct}%</span><span class="up-sub">${escapeHtml(grade)}${headStat.term ? ' ' + escapeHtml(headStat.term) : ''} · ${headStat.done} / ${headStat.total}개 소단원${headStat.nextUnit ? ' · 다음: ' + escapeHtml(headStat.nextUnit) : ' · 다 나갔어요'}${note}</span></div>
+    <div class="up-bar"><i style="width:${headStat.pct}%"></i></div>
+    <div class="up-whole">과정 전체 ${st.done} / ${st.total}개 (${st.pct}%)</div>
+    ${termCards}
     ${chapters.map(ch => {
       const n = ch.units.filter(u => done[u]).length;
       const termLabel = grade + ' ' + (ch.term || '');
-      const termHead = (ch.term && ch.term !== lastTerm) ? (lastTerm = ch.term, `<div class="up-term">${escapeHtml(termLabel)}</div>`) : '';
+      const tStat = ch.term ? classProgressStat_(cls, ch.term) : null;
+      const termHead = (ch.term && ch.term !== lastTerm) ? (lastTerm = ch.term, `<div class="up-term">${escapeHtml(termLabel)}<span class="up-term-tag">${tStat.done}/${tStat.total} · ${tStat.pct}%</span></div>`) : '';
       const sameAsTerm = (ch.chapter === termLabel);
       return termHead + `<div class="up-chapter"${sameAsTerm ? ' style="margin-top:8px;"' : ''}>
         ${sameAsTerm ? '' : `<div class="up-chapter-head"><b>${escapeHtml(ch.chapter)}</b><span>${n}/${ch.units.length}</span></div>`}
@@ -3848,6 +3918,149 @@ function conceptCollapseToAll_(key, units){
   return (units.slice().sort().join('\u0001') === all.slice().sort().join('\u0001')) ? [] : units;
 }
 
+/* ---------------- 복습 ----------------
+   지금 나가는 과정과 별개로, 지난 과정에서 하루 몇 개씩 섞어 내요.
+   저장 모양: settings.conceptReview = { '화금중1': { grade:'중1', units:[...], perDay:2 } }
+   units 가 비어 있으면 "그 과정 전체"라는 뜻이에요.
+------------------------------------- */
+
+/** 버튼 한 번으로 켜는 복습 꾸러미 */
+const CONCEPT_REVIEW_PRESETS = {
+  '중1': {
+    label: '중2·중3에도 나오는 중1 단원',
+    units: [
+      // 함수의 바탕 — 중2 일차함수, 중3 이차함수로 이어져요
+      '중1 5-1 순서쌍과 좌표',
+      '중1 5-2 그래프와 그 해석',
+      '중1 5-3 정비례와 반비례',
+      // 2학기 공식 — 원주·원의 넓이·원뿔의 부피·구의 부피
+      '중1 8-2 원과 부채꼴',
+      '중1 9-3 기둥과 뿔의 겉넓이와 부피',
+      '중1 9-4 구의 겉넓이와 부피',
+      // 도형 — 중2 삼각형·사각형의 성질, 닮음의 바탕
+      '중1 6-3 평행선의 성질',
+      '중1 7-2 삼각형의 합동 조건',
+      '중1 8-1 다각형',
+      // 식·방정식 — 중2 연립방정식, 중3 이차방정식의 바탕
+      '중1 3-2 일차식과 그 계산',
+      '중1 4-2 일차방정식의 풀이',
+      '중1 1-2 최대공약수와 최소공배수'
+    ]
+  }
+};
+
+function conceptReviewMap_(){
+  const v = appSettings && appSettings.conceptReview;
+  return (v && typeof v === 'object') ? v : {};
+}
+function conceptReviewOf_(key){
+  const r = conceptReviewMap_()[key];
+  if(!r || typeof r !== 'object' || !r.grade) return null;
+  if(!CONCEPT_CURRICULUM_BY_GRADE[r.grade]) return null;
+  const all = CONCEPT_CURRICULUM_BY_GRADE[r.grade].flatMap(ch => ch.units);
+  const units = Array.isArray(r.units) ? r.units.filter(u => all.indexOf(u) >= 0) : [];
+  return { grade: r.grade, units: units, perDay: Math.max(0, Math.min(10, Number(r.perDay) || 0)) };
+}
+/** 복습으로 실제 나가는 단원 — 고른 게 없으면 그 과정 전체 */
+function conceptReviewUnits_(key){
+  const r = conceptReviewOf_(key);
+  if(!r || !r.perDay) return [];
+  if(r.units.length) return r.units;
+  return CONCEPT_CURRICULUM_BY_GRADE[r.grade].flatMap(ch => ch.units);
+}
+/** 접힌 줄에 붙는 "🔁 중1 복습 2개" 표 */
+function conceptReviewBadge_(key){
+  const r = conceptReviewOf_(key);
+  if(!r || !r.perDay) return '';
+  return '<span class="crv-tag">🔁 ' + escapeHtml(r.grade) + ' 복습 ' + r.perDay + '개</span>';
+}
+
+async function saveConceptReview_(key, patch){
+  const map = JSON.parse(JSON.stringify(conceptReviewMap_()));
+  const cur = map[key] || { grade: '', units: [], perDay: 2 };
+  const next = Object.assign({}, cur, patch);
+  if(next.grade) map[key] = next; else delete map[key];
+  appSettings = Object.assign({}, appSettings, { conceptReview: map });
+  renderConceptUnitPicker(conceptTargets_());
+  try {
+    await apiCall_('adminCommit', { baseRev: lastRev, ops: [{ op: 'put', c: 'settings', id: 'conceptReview', data: map }] });
+  } catch(err){
+    showToast('❌ 복습 설정 저장 실패: ' + err.message, 'error');
+  }
+}
+
+async function setConceptReviewGrade(keyEnc, grade){
+  const key = decodeURIComponent(keyEnc);
+  if(!grade){ await saveConceptReview_(key, { grade: '' }); return; }
+  const cur = conceptReviewOf_(key);
+  await saveConceptReview_(key, { grade: grade, units: [], perDay: (cur && cur.perDay) || 2 });
+}
+async function setConceptReviewPerDay(keyEnc, n){
+  const key = decodeURIComponent(keyEnc);
+  await saveConceptReview_(key, { perDay: Math.max(0, Math.min(10, Number(n) || 0)) });
+}
+async function toggleConceptReviewUnit(keyEnc, unitEnc){
+  const key = decodeURIComponent(keyEnc), unit = decodeURIComponent(unitEnc);
+  const r = conceptReviewOf_(key);
+  if(!r) return;
+  const all = CONCEPT_CURRICULUM_BY_GRADE[r.grade].flatMap(ch => ch.units);
+  const cur = r.units.length ? r.units.slice() : all.slice();
+  const pos = cur.indexOf(unit);
+  if(pos >= 0) cur.splice(pos, 1); else cur.push(unit);
+  if(!cur.length){ showToast('복습 단원을 하나도 안 두면 복습이 안 나가요.', 'error'); return; }
+  await saveConceptReview_(key, { units: (cur.length === all.length) ? [] : cur });
+}
+async function applyConceptReviewPreset(keyEnc){
+  const key = decodeURIComponent(keyEnc);
+  const r = conceptReviewOf_(key);
+  const preset = r && CONCEPT_REVIEW_PRESETS[r.grade];
+  if(!preset) return;
+  await saveConceptReview_(key, { units: preset.units.slice() });
+  showToast('🔁 ' + preset.label + ' ' + preset.units.length + '개를 켰어요.', 'ok');
+}
+
+/** 펼친 카드 아래쪽 복습 칸 */
+function conceptReviewBlockHtml_(key, mainGrade){
+  const kE = encodeURIComponent(key), esc = escapeHtml;
+  const rv = conceptReviewOf_(key);
+  const opts = '<option value="">안 함</option>' + CONCEPT_GRADES.filter(g => g !== mainGrade)
+    .map(g => '<option value="' + esc(g) + '"' + (rv && rv.grade === g ? ' selected' : '') + '>' + esc(g) + '</option>').join('');
+
+  let head = '<div class="crv-head"><strong>🔁 복습</strong>'
+    + '<select onchange="setConceptReviewGrade(&quot;' + kE + '&quot;, this.value)">' + opts + '</select>';
+  if(rv){
+    head += '<span class="crv-word">에서 하루</span>'
+      + '<input type="number" min="0" max="10" value="' + rv.perDay + '" onchange="setConceptReviewPerDay(&quot;' + kE + '&quot;, this.value)">'
+      + '<span class="crv-word">개 섞어서</span>';
+    const p = CONCEPT_REVIEW_PRESETS[rv.grade];
+    if(p) head += '<button type="button" class="btn small" style="padding:2px 9px; font-size:10.5px;" onclick="applyConceptReviewPreset(&quot;' + kE + '&quot;)">' + esc(p.label) + ' 켜기</button>';
+  }
+  head += '</div>';
+
+  let body = '';
+  if(!rv){
+    body = '<div class="crv-note">지난 과정에서 몇 문제씩 섞어 내고 싶으면 과정을 골라주세요.</div>';
+  } else if(!rv.perDay){
+    body = '<div class="crv-warn">하루 0개라서 복습이 안 나가요.</div>';
+  } else {
+    const on = conceptReviewUnits_(key);
+    const p = CONCEPT_REVIEW_PRESETS[rv.grade];
+    const isPreset = p && on.length === p.units.length && p.units.every(u => on.indexOf(u) >= 0);
+    body = '<div class="crv-note">' + esc(rv.grade) + '에서 ' + on.length + '개 단원'
+      + (rv.units.length ? (isPreset ? ' · ' + esc(p.label) : '') : '(과정 전체)')
+      + ' · 하루 ' + rv.perDay + '개</div>';
+    body += CONCEPT_CURRICULUM_BY_GRADE[rv.grade].map(function(ch){
+      const chips = ch.units.map(function(u){
+        return '<button type="button" class="btn small crv-chip' + (on.indexOf(u) >= 0 ? ' on' : '') + '"'
+          + ' onclick="toggleConceptReviewUnit(&quot;' + kE + '&quot;, &quot;' + encodeURIComponent(u) + '&quot;)">'
+          + esc(u.replace(/^중[0-9](-[0-9])? /, '')) + '</button>';
+      }).join('');
+      return '<div class="crv-ch"><b>' + esc(ch.chapter) + '</b><div class="crv-chips">' + chips + '</div></div>';
+    }).join('');
+  }
+  return '<div class="crv-box crv">' + head + body + '</div>';
+}
+
 /** 나가는 과정 바꾸기 */
 async function setConceptGrade_(keyEnc, grade){
   const key = decodeURIComponent(keyEnc);
@@ -4027,6 +4240,7 @@ function renderConceptUnitPicker(targets){
         <span style="font-size:13px; font-weight:700; font-family:'Noto Sans KR',sans-serif;">${escapeHtml(t.label)}</span>
         <span style="font-size:11.5px; color:${grade ? 'var(--ink-soft)' : '#B4472B'}; font-family:'Noto Sans KR',sans-serif;">${escapeHtml(summary)}</span>
         ${picked ? '' : '<span style="font-size:10.5px; color:var(--ink-soft); background:var(--cream-alt); padding:2px 7px; border-radius:999px;">진도 따라감</span>'}
+        ${conceptReviewBadge_(key)}
         <span style="margin-left:auto; font-size:11px; color:var(--ink-soft);">${open ? '접기' : '설정'}</span>
       </button>`;
 
@@ -4087,6 +4301,7 @@ function renderConceptUnitPicker(targets){
             onclick="setConceptUnitScope('${safeK}', 'all', -1)">과정 전체로</button>`}
         </div>
         ${chapters}
+        ${conceptReviewBlockHtml_(key, grade)}
       </div>
     </div>`;
   }).join('');
@@ -4596,6 +4811,19 @@ async function rejectAllConceptDrafts(){
 
 // 날짜(일수) 기준으로 그 반의 오늘 출제 문항을 결정 (문제은행을 순서대로 순환)
 // + 요일 설정이 되어있으면, 오늘이 출제일이 아닐 경우 빈 배열 반환
+/** 오늘 자동 출제된 문제를 먼저, 모자라면 나머지를 날짜 기준으로 돌려가며 뽑아요. */
+function pickConceptItems_(list, n, kstNow){
+  if(n <= 0 || !list.length) return [];
+  const kstToday = new Date(kstNow).toISOString().slice(0, 10);
+  const fresh = list.filter(i => i.autoDate === kstToday).slice(0, n);
+  const rest = list.filter(i => i.autoDate !== kstToday);
+  const need = Math.min(n - fresh.length, rest.length);
+  const startIdx = rest.length ? (Math.floor(kstNow / 86400000) * n) % rest.length : 0;
+  const out = fresh.slice();
+  for(let i = 0; i < need; i++) out.push(rest[(startIdx + i) % rest.length]);
+  return out;
+}
+
 function getTodaysConceptItems(key){
   const classItems = conceptBankItems.filter(i => conceptItemKey_(i) === key).sort((a,b) => a.id - b.id);
   if(classItems.length === 0) return [];
@@ -4608,16 +4836,14 @@ function getTodaysConceptItems(key){
 
   const perDay = conceptDailyCounts[key] || 5;
   // 2026-09-08 수정: 학생 화면과 동일하게 한국시간(KST) 자정 기준으로 통일
-  // 2026-09-18: 학생 화면과 같이 오늘 자동 출제된 문제(autoDate)를 먼저, 모자라면 나머지를 돌려가며
+  // 2026-09-18: 오늘 자동 출제된 문제(autoDate)를 먼저, 모자라면 나머지를 돌려가며
+  // 2026-12-12: 복습 문제(review)는 따로 떼어서 하루 정해진 개수만큼만 섞어요
   const kstNow = Date.now() + 9 * 3600 * 1000;
-  const kstToday = new Date(kstNow).toISOString().slice(0, 10);
-  const fresh = classItems.filter(i => i.autoDate === kstToday).slice(0, perDay);
-  const rest = classItems.filter(i => i.autoDate !== kstToday);
-  const need = Math.min(perDay - fresh.length, rest.length);
-  const startIdx = rest.length ? (Math.floor(kstNow / 86400000) * perDay) % rest.length : 0;
-  const result = fresh.slice();
-  for(let i = 0; i < need; i++) result.push(rest[(startIdx + i) % rest.length]);
-  return result;
+  const rv = conceptReviewOf_(key);
+  const reviewN = rv ? Math.min(rv.perDay, perDay) : 0;
+  const reviewPicked = pickConceptItems_(classItems.filter(i => i.review), reviewN, kstNow);
+  const mainPicked = pickConceptItems_(classItems.filter(i => !i.review), perDay - reviewPicked.length, kstNow);
+  return mainPicked.concat(reviewPicked);
 }
 
 function renderConceptTodaySubmissions(){
