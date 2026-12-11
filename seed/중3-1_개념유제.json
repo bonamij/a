@@ -1,0 +1,200 @@
+[
+  {
+    "unit": "중3-1 1-1 제곱근의 뜻과 성질",
+    "question": "양수 a 의 제곱근은 모두 ___ 개이고, 두 수는 절댓값이 같고 부호가 서로 다르다.",
+    "choices": ["1", "2", "3"],
+    "correctIndex": 1,
+    "example": {
+      "question": "9 의 제곱근을 모두 고르면?",
+      "choices": ["3 과 -3", "3", "81"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중3-1 1-2 무리수와 실수",
+    "question": "순환하지 않는 무한소수를 ___ 라 하고, 유리수와 이것을 합쳐 실수라고 한다.",
+    "choices": ["정수", "유리수", "무리수"],
+    "correctIndex": 2,
+    "example": {
+      "question": "다음 중 무리수인 것은?",
+      "choices": ["√16", "√5", "0.333…"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중3-1 1-3 실수의 대소 관계",
+    "question": "두 실수 a, b 에 대하여 a - b > 0 이면 a ___ b 이다.",
+    "choices": ["<", "=", ">"],
+    "correctIndex": 2,
+    "example": {
+      "question": "√10 과 3 중에서 더 큰 수는? (3 = √9 입니다)",
+      "choices": ["3", "√10", "두 수는 같다"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중3-1 1-4 근호를 포함한 식의 곱셈과 나눗셈",
+    "question": "a > 0, b > 0 일 때 √a × √b = ___ 이다.",
+    "choices": ["√(a+b)", "√(ab)", "ab"],
+    "correctIndex": 1,
+    "example": {
+      "question": "√18 을 a√b 꼴로 간단히 하면? (b 는 가장 작은 자연수)",
+      "choices": ["3√2", "2√3", "9√2"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중3-1 1-5 근호를 포함한 식의 덧셈과 뺄셈",
+    "question": "근호를 포함한 식의 덧셈과 뺄셈은 근호 안의 수가 ___ 것끼리 모아서 계산한다.",
+    "choices": ["다른", "같은", "큰"],
+    "correctIndex": 1,
+    "example": {
+      "question": "3√5 + 2√5 를 계산하면?",
+      "choices": ["5√10", "6√5", "5√5"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중3-1 2-1 곱셈 공식",
+    "question": "(a + b)(a - b) = ___ 이다.",
+    "choices": ["a² - b²", "a² + b²", "a² - 2ab + b²"],
+    "correctIndex": 0,
+    "example": {
+      "question": "(x + 3)² 을 전개하면?",
+      "choices": ["x² + 9", "x² + 6x + 9", "x² + 3x + 9"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중3-1 2-2 곱셈 공식의 활용",
+    "question": "a² + b² 은 (a + b)² - ___ 로 바꾸어 구할 수 있다.",
+    "choices": ["ab", "4ab", "2ab"],
+    "correctIndex": 2,
+    "example": {
+      "question": "a + b = 5, ab = 3 일 때 a² + b² 의 값은?",
+      "choices": ["19", "22", "16"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중3-1 2-3 인수분해 공식",
+    "question": "x² + (a + b)x + ab 를 인수분해하면 (x + a)(x + ___) 이다.",
+    "choices": ["b", "a", "ab"],
+    "correctIndex": 0,
+    "example": {
+      "question": "x² - 9 를 인수분해하면?",
+      "choices": ["(x - 3)²", "(x + 3)(x - 3)", "(x + 9)(x - 1)"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중3-1 2-4 인수분해의 활용",
+    "question": "x² + 8x + ___ 는 완전제곱식이 된다. 상수항은 일차항 계수의 절반을 제곱한 값이어야 한다.",
+    "choices": ["8", "64", "16"],
+    "correctIndex": 2,
+    "example": {
+      "question": "인수분해를 이용해 98² - 2² 을 계산하면?",
+      "choices": ["9600", "960", "192"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중3-1 3-1 이차방정식과 그 해",
+    "question": "두 수 A, B 에 대하여 AB = 0 이면 A = 0 ___ B = 0 이다.",
+    "choices": ["그리고", "또는", "이면"],
+    "correctIndex": 1,
+    "example": {
+      "question": "다음 중 이차방정식인 것은?",
+      "choices": ["x² + 1 = x²", "2x - 5 = 0", "x² - 3x = 0"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중3-1 3-2 인수분해를 이용한 풀이",
+    "question": "이차방정식의 좌변이 완전제곱식이면 해가 하나뿐인데, 이 해를 ___ 이라고 한다.",
+    "choices": ["허근", "두 근", "중근"],
+    "correctIndex": 2,
+    "example": {
+      "question": "(x - 2)(x + 5) = 0 의 해는?",
+      "choices": ["x = 2 또는 x = 5", "x = -2 또는 x = 5", "x = 2 또는 x = -5"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중3-1 3-3 제곱근을 이용한 풀이",
+    "question": "(x + p)² = q (q ≥ 0) 의 해는 x = -p ___ √q 이다.",
+    "choices": ["±", "+", "-"],
+    "correctIndex": 0,
+    "example": {
+      "question": "(x - 1)² = 9 의 해는?",
+      "choices": ["x = 10 또는 x = -8", "x = 4 또는 x = -2", "x = 3 또는 x = -3"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중3-1 3-4 이차방정식의 근의 공식",
+    "question": "ax² + bx + c = 0 의 해는 x = ( -b ± √(b² - ___ ) ) ÷ 2a 이다.",
+    "choices": ["2ac", "4ac", "ac"],
+    "correctIndex": 1,
+    "example": {
+      "question": "x² + 3x + 1 = 0 에서 b² - 4ac 의 값은?",
+      "choices": ["5", "13", "-5"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중3-1 3-5 이차방정식의 활용",
+    "question": "두 근이 p, q 이고 x² 의 계수가 1 인 이차방정식은 (x - p)(x - ___) = 0 이다.",
+    "choices": ["p", "q", "pq"],
+    "correctIndex": 1,
+    "example": {
+      "question": "연속하는 두 자연수의 곱이 56 이에요. 작은 수를 x 라 할 때 세울 수 있는 식은?",
+      "choices": ["x(x + 1) = 56", "x(x + 2) = 56", "2x = 56"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중3-1 4-1 이차함수와 y=ax²의 그래프",
+    "question": "이차함수 y = ax² 의 그래프는 a > 0 일 때 ___ 로 볼록한 포물선이다.",
+    "choices": ["위", "아래", "옆"],
+    "correctIndex": 1,
+    "example": {
+      "question": "y = -2x² 의 그래프의 꼭짓점의 좌표는?",
+      "choices": ["(0, -2)", "(-2, 0)", "(0, 0)"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중3-1 4-2 y=a(x-p)²+q의 그래프",
+    "question": "y = a(x - p)² + q 의 그래프의 꼭짓점의 좌표는 ( ___ , q ) 이다.",
+    "choices": ["p", "-p", "0"],
+    "correctIndex": 0,
+    "example": {
+      "question": "y = 2(x - 3)² + 1 의 그래프의 축의 방정식은?",
+      "choices": ["x = 1", "x = -3", "x = 3"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중3-1 4-3 y=ax²+bx+c의 그래프",
+    "question": "이차함수 y = ax² + bx + c 의 그래프의 y절편은 ___ 이다.",
+    "choices": ["a", "b", "c"],
+    "correctIndex": 2,
+    "example": {
+      "question": "y = x² - 4x + 3 의 그래프의 꼭짓점의 x좌표는? (x = -b ÷ 2a 입니다)",
+      "choices": ["-2", "4", "2"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중3-1 4-4 이차함수의 식 구하기",
+    "question": "꼭짓점이 (p, q) 인 포물선의 식은 y = a(x - p)² + ___ 로 놓고 구한다.",
+    "choices": ["p", "q", "a"],
+    "correctIndex": 1,
+    "example": {
+      "question": "x절편이 1 과 4 인 이차함수의 식을 y = a(x - 1)(x - □) 로 놓을 때 □ 에 알맞은 수는?",
+      "choices": ["4", "-4", "5"],
+      "correctIndex": 0
+    }
+  }
+]

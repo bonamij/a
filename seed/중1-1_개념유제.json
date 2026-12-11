@@ -1,0 +1,156 @@
+[
+  {
+    "unit": "중1 1-1 소인수분해",
+    "question": "1과 자기 자신만을 약수로 갖는 1보다 큰 자연수를 ___라고 한다.",
+    "choices": ["합성수", "소수", "서로소"],
+    "correctIndex": 1,
+    "example": {
+      "question": "12를 소인수분해하면 2²×3이에요. 12의 약수는 모두 몇 개일까요?",
+      "choices": ["6개", "4개", "8개"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중1 1-2 최대공약수와 최소공배수",
+    "question": "두 자연수 A, B의 최대공약수가 G, 최소공배수가 L일 때 A×B = G × ___ 이다.",
+    "choices": ["L", "G", "A"],
+    "correctIndex": 0,
+    "example": {
+      "question": "12와 18의 최대공약수는?",
+      "choices": ["4", "6", "9"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중1 2-1 정수와 유리수",
+    "question": "수직선에서 원점으로부터의 거리를 그 수의 ___이라 하고 기호 | | 로 나타낸다.",
+    "choices": ["역수", "절댓값", "부호"],
+    "correctIndex": 1,
+    "example": {
+      "question": "|-7| 의 값은?",
+      "choices": ["-7", "0", "7"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중1 2-2 정수와 유리수의 대소 관계",
+    "question": "음수끼리 비교할 때는 절댓값이 큰 수가 더 ___.",
+    "choices": ["작다", "크다", "같다"],
+    "correctIndex": 0,
+    "example": {
+      "question": "-3 과 -8 중에서 더 큰 수는?",
+      "choices": ["-8", "-3", "두 수는 같다"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중1 2-3 정수와 유리수의 덧셈과 뺄셈",
+    "question": "부호가 다른 두 수를 더할 때는 두 수의 절댓값의 ___에 절댓값이 큰 쪽의 부호를 붙인다.",
+    "choices": ["합", "곱", "차"],
+    "correctIndex": 2,
+    "example": {
+      "question": "(-9) + (+4) 를 계산하면?",
+      "choices": ["-13", "-5", "+5"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중1 2-4 정수와 유리수의 곱셈과 나눗셈",
+    "question": "여러 수를 곱할 때 음수가 ___ 개 곱해지면 결과의 부호는 양수가 된다.",
+    "choices": ["짝수", "홀수", "세"],
+    "correctIndex": 0,
+    "example": {
+      "question": "(-2) × (-3) × (-1) 을 계산하면?",
+      "choices": ["6", "-6", "-5"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중1 3-1 문자의 사용과 식의 값",
+    "question": "문자를 사용한 식에서 곱셈 기호는 생략하고, 수는 문자 ___에 쓴다.",
+    "choices": ["뒤", "사이", "앞"],
+    "correctIndex": 2,
+    "example": {
+      "question": "x = -2 일 때 3x + 5 의 값은?",
+      "choices": ["-1", "11", "1"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중1 3-2 일차식과 그 계산",
+    "question": "문자와 차수가 모두 같은 항을 ___이라 하고, 이것끼리만 계수를 더하거나 뺄 수 있다.",
+    "choices": ["동류항", "상수항", "일차항"],
+    "correctIndex": 0,
+    "example": {
+      "question": "5x - (2x - 3) 을 간단히 하면?",
+      "choices": ["3x - 3", "7x - 3", "3x + 3"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중1 4-1 방정식과 그 해",
+    "question": "미지수에 어떤 값을 넣어도 항상 참이 되는 등식을 ___이라고 한다.",
+    "choices": ["방정식", "항등식", "부등식"],
+    "correctIndex": 1,
+    "example": {
+      "question": "x = 3 은 방정식 2x - 1 = 5 의 해일까요?",
+      "choices": ["해가 맞다", "해가 아니다", "알 수 없다"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중1 4-2 일차방정식의 풀이",
+    "question": "등식의 한 변에 있는 항을 부호를 바꾸어 다른 변으로 옮기는 것을 ___이라고 한다.",
+    "choices": ["대입", "이항", "치환"],
+    "correctIndex": 1,
+    "example": {
+      "question": "3x + 4 = 19 를 풀면 x 의 값은?",
+      "choices": ["7", "3", "5"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중1 4-3 일차방정식의 활용",
+    "question": "거리, 속력, 시간 사이에는 (거리) = (속력) × ___ 의 관계가 있다.",
+    "choices": ["(시간)", "(거리)", "(속력)"],
+    "correctIndex": 0,
+    "example": {
+      "question": "시속 4km로 3시간 동안 걸었다면 걸은 거리는?",
+      "choices": ["7km", "12km", "1.3km"],
+      "correctIndex": 1
+    }
+  },
+  {
+    "unit": "중1 5-1 순서쌍과 좌표",
+    "question": "좌표평면에서 점 (-3, 5) 는 제 ___ 사분면 위의 점이다.",
+    "choices": ["1", "2", "3"],
+    "correctIndex": 1,
+    "example": {
+      "question": "점 (0, -4) 는 어디에 있는 점일까요?",
+      "choices": ["제4사분면", "x축 위", "y축 위"],
+      "correctIndex": 2
+    }
+  },
+  {
+    "unit": "중1 5-2 그래프와 그 해석",
+    "question": "그래프가 오른쪽 아래로 향하면 x 가 커질 때 y 는 ___ 한다.",
+    "choices": ["증가", "변화 없음", "감소"],
+    "correctIndex": 2,
+    "example": {
+      "question": "시간에 따른 물의 높이를 나타낸 그래프가 수평으로 그려져 있어요. 이때 물의 높이는?",
+      "choices": ["변하지 않는다", "계속 늘어난다", "계속 줄어든다"],
+      "correctIndex": 0
+    }
+  },
+  {
+    "unit": "중1 5-3 정비례와 반비례",
+    "question": "y 가 x 에 반비례하면 y = a/x 로 나타내고, 이때 x × y 의 값은 항상 ___.",
+    "choices": ["일정하다", "0이다", "커진다"],
+    "correctIndex": 0,
+    "example": {
+      "question": "y 가 x 에 정비례하고 x = 2 일 때 y = 6 이에요. x = 5 일 때 y 의 값은?",
+      "choices": ["11", "15", "10"],
+      "correctIndex": 1
+    }
+  }
+]
