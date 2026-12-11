@@ -1022,12 +1022,11 @@ function getTodaysConceptItemsForStudent(key, data){
   const perDay = (data.conceptDailyCounts && data.conceptDailyCounts[key]) || 5;
   // 2026-09-08 수정: 한국시간(KST) 자정 기준으로 하루가 바뀌도록.
   // 2026-09-18: 그날 AI가 자동 출제한 문제(autoDate=오늘)를 먼저 내고, 모자라면 나머지를 돌려가며 채워요.
-  // 2026-12-12: 지난 과정 복습(review) 문제는 따로 떼어서 정해진 개수만큼만 섞어요.
+  // 2026-12-12: 지난 과정 복습(review)은 하루치에서 빼지 않고 그만큼 더 나와요.
   const kstNow = Date.now() + 9 * 3600 * 1000;
   const rv = conceptReviewSetting(key, data);
-  const reviewN = rv ? Math.min(rv.perDay, perDay) : 0;
-  const reviewPicked = pickConceptItems(items.filter(i => i.review), reviewN, kstNow);
-  const mainPicked = pickConceptItems(items.filter(i => !i.review), perDay - reviewPicked.length, kstNow);
+  const mainPicked = pickConceptItems(items.filter(i => !i.review), perDay, kstNow);
+  const reviewPicked = pickConceptItems(items.filter(i => i.review), rv ? rv.perDay : 0, kstNow);
   return mainPicked.concat(reviewPicked);
 }
 
@@ -1082,7 +1081,10 @@ function buildStudentConceptQuiz(student, data){
     }
   });
 
-  return merged.slice(0, Math.max(perDay, Math.min(merged.length, perDay + 3)));
+  // 지난 과정 복습은 하루치에 더해지는 거라 상한도 그만큼 늘려요.
+  const rvCfg = conceptReviewSetting(myKey, data);
+  const cap = perDay + (rvCfg ? rvCfg.perDay : 0);
+  return merged.slice(0, Math.max(cap, Math.min(merged.length, cap + 3)));
 }
 
 function studentWeeklyConceptCount(studentId, data){
@@ -1129,7 +1131,7 @@ function renderConceptQuizDashboard(student, data){
   return `
     ${weekBlock}
     ${reviewCount > 0 ? `<div class="cq-status pending">🔁 지난번에 틀렸던 ${reviewCount}개 문제가 오늘 다시 나와요.</div>` : ''}
-    ${prevCount > 0 ? `<div class="cq-status">📘 ${escapeHtml(prevGrade)} 복습 ${prevCount}개가 같이 나와요.</div>` : ''}
+    ${prevCount > 0 ? `<div class="cq-status">📘 ${escapeHtml(prevGrade)} 복습 ${prevCount}개가 뒤에 더 나와요. 복습은 개념만 물어봐요.</div>` : ''}
     ${items.some(i => i.example) ? '<div class="cq-status">✏️ 개념을 푼 뒤 유제까지 풀면 끝나요. 틀린 건 그 자리에서 한 번 더 나와요.</div>' : ''}
     <button type="button" class="btn" onclick="startConceptQuiz(${student.id})">오늘의 문제 ${items.length}개 풀기</button>
   `;

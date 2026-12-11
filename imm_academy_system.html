@@ -3972,7 +3972,7 @@ function conceptReviewUnits_(key){
 function conceptReviewBadge_(key){
   const r = conceptReviewOf_(key);
   if(!r || !r.perDay) return '';
-  return '<span class="crv-tag">🔁 ' + escapeHtml(r.grade) + ' 복습 ' + r.perDay + '개</span>';
+  return '<span class="crv-tag">🔁 ' + escapeHtml(r.grade) + ' 복습 +' + r.perDay + '개</span>';
 }
 
 async function saveConceptReview_(key, patch){
@@ -4031,7 +4031,7 @@ function conceptReviewBlockHtml_(key, mainGrade){
   if(rv){
     head += '<span class="crv-word">에서 하루</span>'
       + '<input type="number" min="0" max="10" value="' + rv.perDay + '" onchange="setConceptReviewPerDay(&quot;' + kE + '&quot;, this.value)">'
-      + '<span class="crv-word">개 섞어서</span>';
+      + '<span class="crv-word">개 더</span>';
     const p = CONCEPT_REVIEW_PRESETS[rv.grade];
     if(p) head += '<button type="button" class="btn small" style="padding:2px 9px; font-size:10.5px;" onclick="applyConceptReviewPreset(&quot;' + kE + '&quot;)">' + esc(p.label) + ' 켜기</button>';
   }
@@ -4046,9 +4046,11 @@ function conceptReviewBlockHtml_(key, mainGrade){
     const on = conceptReviewUnits_(key);
     const p = CONCEPT_REVIEW_PRESETS[rv.grade];
     const isPreset = p && on.length === p.units.length && p.units.every(u => on.indexOf(u) >= 0);
+    const mainN = conceptDailyCounts[key] || 5;
     body = '<div class="crv-note">' + esc(rv.grade) + '에서 ' + on.length + '개 단원'
-      + (rv.units.length ? (isPreset ? ' · ' + esc(p.label) : '') : '(과정 전체)')
-      + ' · 하루 ' + rv.perDay + '개</div>';
+      + (rv.units.length ? (isPreset ? ' · ' + esc(p.label) : '') : '(과정 전체)') + '</div>'
+      + '<div class="crv-note"><b>하루에 나가는 것 모두 ' + (mainN + rv.perDay) + '개</b> — '
+      + esc(mainGrade) + ' ' + mainN + '개(유제 ' + mainN + '개) + ' + esc(rv.grade) + ' 복습 ' + rv.perDay + '개(유제 없음)</div>';
     body += CONCEPT_CURRICULUM_BY_GRADE[rv.grade].map(function(ch){
       const chips = ch.units.map(function(u){
         return '<button type="button" class="btn small crv-chip' + (on.indexOf(u) >= 0 ? ' on' : '') + '"'
@@ -4837,12 +4839,11 @@ function getTodaysConceptItems(key){
   const perDay = conceptDailyCounts[key] || 5;
   // 2026-09-08 수정: 학생 화면과 동일하게 한국시간(KST) 자정 기준으로 통일
   // 2026-09-18: 오늘 자동 출제된 문제(autoDate)를 먼저, 모자라면 나머지를 돌려가며
-  // 2026-12-12: 복습 문제(review)는 따로 떼어서 하루 정해진 개수만큼만 섞어요
+  // 2026-12-12: 지난 과정 복습(review)은 하루치에서 빼지 않고 그만큼 더 내요
   const kstNow = Date.now() + 9 * 3600 * 1000;
   const rv = conceptReviewOf_(key);
-  const reviewN = rv ? Math.min(rv.perDay, perDay) : 0;
-  const reviewPicked = pickConceptItems_(classItems.filter(i => i.review), reviewN, kstNow);
-  const mainPicked = pickConceptItems_(classItems.filter(i => !i.review), perDay - reviewPicked.length, kstNow);
+  const mainPicked = pickConceptItems_(classItems.filter(i => !i.review), perDay, kstNow);
+  const reviewPicked = pickConceptItems_(classItems.filter(i => i.review), rv ? rv.perDay : 0, kstNow);
   return mainPicked.concat(reviewPicked);
 }
 

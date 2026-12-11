@@ -324,12 +324,12 @@ function generateDailyConceptQuestions(){
         }
       }
       const questionsPerClass = (isBank && data.conceptDailyCounts && data.conceptDailyCounts[key]) || CONCEPT_AUTOGEN_CONFIG.QUESTIONS_PER_CLASS;
-      // 지난 과정 복습을 켜 뒀으면 하루치 중 몇 개를 복습으로 돌려요.
+      // 지난 과정 복습은 하루치에서 빼는 게 아니라 그만큼 "더" 내요.
+      // 예) 하루 5개 + 복습 2개 = 나가는 과정 5개(유제 5개) + 복습 2개(유제 없음)
       const reviewCfg = isBank ? conceptReviewConfig_(key, data) : null;
-      const reviewCount = reviewCfg ? Math.min(reviewCfg.perDay, questionsPerClass - 1) : 0;
-      const mainCount = questionsPerClass - Math.max(0, reviewCount);
+      const reviewCount = reviewCfg ? reviewCfg.perDay : 0;
 
-      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, mainCount, data);
+      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, questionsPerClass, data);
       if(newItems.length === 0) throw new Error('AI가 쓸 수 있는 문제를 하나도 돌려주지 않았어요.');
 
       newItems.forEach(item => {
@@ -368,7 +368,7 @@ function generateDailyConceptQuestions(){
         try {
           const rvUnits = reviewCfg.entries.map(function(e){ return { unitName: e[0], summary: e[1] }; });
           const rvExisting = data.conceptBankItems.filter(function(i){ return conceptItemKey_(i) === key && i.review; }).slice(-60);
-          const rvItems = generateConceptQuestionsForTarget_(target, rvExisting, rvUnits, reviewCount, data);
+          const rvItems = generateConceptQuestionsForTarget_(target, rvExisting, rvUnits, reviewCount, data, true);
           rvItems.forEach(function(item){
             const bankItem = {
               id: ++idSeed,
@@ -384,8 +384,7 @@ function generateDailyConceptQuestions(){
               source: 'ai',
               createdAt: new Date().toISOString()
             };
-            if(item.example) bankItem.example = item.example;
-            newBankItems.push(bankItem);
+            newBankItems.push(bankItem);   // 복습은 개념만 — 유제는 나가는 과정 문제에만 붙여요
           });
           reviewMade = rvItems.length;
         } catch(rvErr){
@@ -511,7 +510,8 @@ function getActiveConceptTargets_(data){
 }
 
 /** 기존 callGeminiWithRetry()를 그대로 재사용해서 문제를 생성해요 (텍스트만 필요, 사진 없음) */
-function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsForTarget, questionsPerClass, fallbackData){
+/** conceptOnly 를 주면 유제 없이 개념 빈칸 문제만 만들어요 (지난 과정 복습용). */
+function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsForTarget, questionsPerClass, fallbackData, conceptOnly){
   if(typeof callGeminiWithRetry !== 'function'){
     throw new Error('callGeminiWithRetry 함수를 찾을 수 없어요. 기존 Code.gs와 같은 프로젝트에 있는지 확인해주세요.');
   }
@@ -529,10 +529,14 @@ function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsFo
     .map(([unit, summary]) => `[${unit}] ${summary}`)
     .join('\n');
 
+  const shapeLine = conceptOnly
+    ? '문제 하나는 [빈칸채우기 3지선다 개념문제 1개]야. 유제는 만들지 마.\n지난 학년에 배운 걸 기억하는지만 확인하는 거라, 용어와 공식을 정확히 아는지 묻는 문제로 만들어줘.'
+    : '문제 하나는 [빈칸채우기 3지선다 개념문제 1개] + [그 개념을 바로 써먹는 아주 기초적인 3지선다 유제 1개] 한 쌍이야.';
+
   const promptText = `너는 중학교 수학 개념 문제를 만드는 출제자야.
 아래 "개념 요약"에 적힌 소단원의 학년·학기 범위만 다뤄. 그 범위를 벗어난 내용은 쓰지 마.
 아래 "개념 요약"을 바탕으로, 서로 다른 소단원에서 총 ${questionsPerClass}개의 문제를 새로 만들어줘.
-문제 하나는 [빈칸채우기 3지선다 개념문제 1개] + [그 개념을 바로 써먹는 아주 기초적인 3지선다 유제 1개] 한 쌍이야.
+${shapeLine}
 [개념 요약]
 ${curriculumText}
 
@@ -545,17 +549,19 @@ ${existingQuestionTexts.length ? existingQuestionTexts.map(q => '- ' + q).join('
 - correctIndex는 정답이 choices 배열에서 몇 번째 인덱스인지(0부터 시작)
 - 정답 위치를 0, 1, 2에 고루 섞어줘. 전부 0번이 되지 않게.
 - unit은 위 개념 요약의 소단원 이름 중 하나를 그대로 사용
-- example(유제)은 그 개념을 알면 한두 줄 계산으로 풀리는 가장 기초적인 문제로 만들어줘.
+${conceptOnly ? '' : `- example(유제)은 그 개념을 알면 한두 줄 계산으로 풀리는 가장 기초적인 문제로 만들어줘.
   숫자는 깔끔하게(정수나 간단한 분수) 떨어지게 하고, 개념을 모르면 못 푸는 문제여야 해.
   example.question에는 빈칸("___")을 쓰지 말고 완전한 물음 문장으로 써줘.
   그림을 봐야만 풀리는 문제는 만들지 마. 필요한 조건은 문장 안에 다 적어줘.
-- 제곱·세제곱 등은 반드시 위첨자 문자(²,³)를 사용해. "^2", "^3" 같은 표기나 "$...$" 같은 LaTeX 기호는 절대 쓰지 마.
+`}- 제곱·세제곱 등은 반드시 위첨자 문자(²,³)를 사용해. "^2", "^3" 같은 표기나 "$...$" 같은 LaTeX 기호는 절대 쓰지 마.
   예: "a² + b² = c²" (O), "a^2 + b^2 = c^2" (X), "$a^2+b^2$" (X)
 - 문장은 자연스러운 한국어 존댓말/평서문으로, 오타 없이 정확하게 써줘.
 
 다른 설명 없이, 아래 JSON 배열 형식으로만 답해줘:
-[{"unit":"...", "question":"...", "choices":["...","...","..."], "correctIndex":0,
-  "example":{"question":"...", "choices":["...","...","..."], "correctIndex":0}}, ...]`;
+${conceptOnly
+  ? '[{"unit":"...", "question":"...", "choices":["...","...","..."], "correctIndex":0}, ...]'
+  : `[{"unit":"...", "question":"...", "choices":["...","...","..."], "correctIndex":0,
+  "example":{"question":"...", "choices":["...","...","..."], "correctIndex":0}}, ...]`}`;
 
   const payload = {
     contents: [{ parts: [{ text: promptText }] }],
@@ -602,7 +608,7 @@ ${existingQuestionTexts.length ? existingQuestionTexts.map(q => '- ' + q).join('
         choices: q.choices.map(c => normalizeMathNotation_(c)),
         correctIndex: q.correctIndex
       };
-      const ex = cleanExample_(q.example);
+      const ex = conceptOnly ? null : cleanExample_(q.example);
       if(ex) out.example = ex;
       return out;
     });
