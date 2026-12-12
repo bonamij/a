@@ -122,13 +122,25 @@ function parentLogin_(body) {
   const byPin = byName.find(function (s) { return String(s.pin || '') === pin; });
   const byParent = byName.find(function (s) { return parentPinOf_(s) && parentPinOf_(s) === pin; });
 
+  const goodPin = byPin && !isWeakPin_(byPin.pin) ? byPin : null;
+  const want = String(body.role || '').trim();
+
+  // 같은 아이한테 두 번호가 겹치면(초등처럼 학생 연락처가 학부모 번호인 경우)
+  // 누구인지 한 번 물어보고, 고른 역할로 다시 들어와요.
+  if (!want && goodPin && byParent && String(goodPin.id) === String(byParent.id)) {
+    clearLoginLock_(name);
+    return { ok: true, choose: true, name: goodPin.name };
+  }
+
   // 학생 본인 비밀번호를 먼저 보고, 아니면 학부모 번호 뒤 4자리로 봐요.
   let student = null, role = '';
-  if (byPin && !isWeakPin_(byPin.pin)) { student = byPin; role = 'student'; }
+  if (want === 'parent') { if (byParent) { student = byParent; role = 'parent'; } }
+  else if (want === 'student') { if (goodPin) { student = goodPin; role = 'student'; } }
+  else if (goodPin) { student = goodPin; role = 'student'; }
   else if (byParent) { student = byParent; role = 'parent'; }
 
   if (!student) {
-    if (byPin) {
+    if (byPin && want !== 'parent') {
       throw storeError_('PIN_NOT_SET', '아직 학원에서 비밀번호를 정하지 않았어요. 학원에 문의해주세요.');
     }
     recordLoginFailure_(name);

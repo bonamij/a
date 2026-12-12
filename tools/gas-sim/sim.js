@@ -268,6 +268,31 @@ check('F 학부모 번호가 바뀌면 다시 로그인', (function(){
   return after === 'SESSION_EXPIRED';
 })());
 check('F 학부모 번호가 돌아오면 다시 열람', env.v2('parentLoad', { token: pToken, studentId: 4 }).ok === true);
+
+// 두 번호가 같을 때 — 누구인지 물어보고, 고른 역할로 들어가요
+(function(){
+  const r = env.admin('adminLoad');
+  env.admin('adminCommit', { baseRev: r.rev, ops: [{ op: 'patch', c: 'students', id: '1', set: { parentPhone: '010-1111-1111' } }] });
+
+  const ask = env.v2('parentLogin', { name: '가학생', pin: '1111' });
+  check('F 번호 겹치면 누구인지 물어봄', ask.ok === true && ask.choose === true && !ask.token && ask.name === '가학생', ask);
+
+  const asStudent = env.v2('parentLogin', { name: '가학생', pin: '1111', role: 'student' });
+  check('F 학생을 고르면 본인만', asStudent.ok && asStudent.role === 'student' && asStudent.students.length === 1, asStudent);
+
+  const asParent = env.v2('parentLogin', { name: '가학생', pin: '1111', role: 'parent' });
+  check('F 학부모를 고르면 형제 전부', asParent.ok && asParent.role === 'parent' && asParent.students.map(s => s.id).sort().join() === '1,4', asParent);
+  check('F 고른 역할 증표가 그대로 먹음', env.v2('parentLoad', { token: asParent.token, studentId: 4 }).ok === true);
+  check('F 학생으로 고른 증표는 형제 막힘', env.v2('parentLoad', { token: asStudent.token, studentId: 4 }).error === 'FORBIDDEN');
+
+  const bad = env.v2('parentLogin', { name: '가학생', pin: '9999', role: 'parent' });
+  check('F 틀린 번호로 학부모 고르기 실패', bad.error === 'LOGIN_FAILED', bad);
+
+  const r2 = env.admin('adminLoad');
+  env.admin('adminCommit', { baseRev: r2.rev, ops: [{ op: 'patch', c: 'students', id: '1', set: { parentPhone: '010-1234-5678' } }] });
+  env.admin('adminClearLoginLock', { name: '가학생' });
+  check('F 번호 달라지면 안 물어봄', env.v2('parentLogin', { name: '가학생', pin: '1111' }).role === 'student');
+})();
 check('F other student forbidden', env.v2('parentLoad', { token, studentId: 2 }).error === 'FORBIDDEN');
 const tampered = token.slice(0, -2) + (token.slice(-2) === 'AA' ? 'BB' : 'AA');
 check('F tampered token', env.v2('parentLoad', { token: tampered, studentId: 1 }).error === 'AUTH_REQUIRED');
