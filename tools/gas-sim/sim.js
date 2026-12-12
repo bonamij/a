@@ -135,7 +135,7 @@ function makeEnv(initialA1) {
 const sample = {
   version: 2, academyName: '테스트학원',
   students: [
-    { id: 1, name: '가학생', grade: '중2', school: '가중학교', className: '월목중2', pin: '1111', familyCode: 'F1', pushTokens: ['tokA'] },
+    { id: 1, name: '가학생', grade: '중2', school: '가중학교', className: '월목중2', pin: '1111', familyCode: 'F1', parentPhone: '010-1234-5678', pushTokens: ['tokA'] },
     { id: 2, name: '나 학생', grade: '중2', school: '나중학교', className: '월목중2', pin: '2222' },
     { id: 3, name: '다학생', grade: '초5', school: '다초', className: '', pin: '0000' },
     { id: 4, name: '라학생', grade: '중1', school: '가중학교', className: '화금중1', pin: '4444', familyCode: 'F1' },
@@ -232,7 +232,7 @@ check('F unlock by admin + name spacing tolerant', env.v2('parentLogin', { name:
 check('F withdrawn cannot login', env.v2('parentLogin', { name: '바학생', pin: '6666' }).error === 'LOGIN_FAILED');
 
 const login = env.v2('parentLogin', { name: '가학생', pin: '1111' });
-check('F login ok with sibling', login.ok && login.students.map(s => s.id).sort().join() === '1,4', login);
+check('F 학생 로그인은 본인만', login.ok && login.role === 'student' && login.students.map(s => s.id).join() === '1', login);
 const token = login.token;
 const pl = env.v2('parentLoad', { token, studentId: 1 });
 const plText = JSON.stringify(pl);
@@ -247,7 +247,27 @@ check('F school infos filtered', pl.data.schoolInfos.length === 1);
 check('F concept items filtered', pl.data.conceptBankItems.length === 1 && Object.keys(pl.data.conceptDailyCounts).join() === '월목중2');
 check('F teacher comment filtered', Object.keys(pl.data.teacherComments).join() === '1');
 check('F group avg middle school only', pl.data.groupAvgScore === 70, pl.data.groupAvgScore);
-check('F sibling access', env.v2('parentLoad', { token, studentId: 4 }).ok === true);
+check('F 학생 증표로는 형제도 못 봄', env.v2('parentLoad', { token, studentId: 4 }).error === 'FORBIDDEN');
+check('F 학생 로드에 role=student', env.v2('parentLoad', { token, studentId: 1 }).role === 'student');
+
+// 학부모 로그인 — 자녀 이름 + 학부모 번호 뒤 4자리
+const pLogin = env.v2('parentLogin', { name: '가학생', pin: '5678' });
+check('F 학부모 로그인은 형제 전부', pLogin.ok && pLogin.role === 'parent' && pLogin.students.map(s => s.id).sort().join() === '1,4', pLogin);
+const pToken = pLogin.token;
+check('F 학부모 증표로 형제 열람', env.v2('parentLoad', { token: pToken, studentId: 4 }).ok === true);
+check('F 학부모 로드에 role=parent', env.v2('parentLoad', { token: pToken, studentId: 1 }).role === 'parent');
+check('F 학부모도 남의 아이는 막힘', env.v2('parentLoad', { token: pToken, studentId: 2 }).error === 'FORBIDDEN');
+check('F 학생 비밀번호가 학부모 번호보다 먼저', env.v2('parentLogin', { name: '가학생', pin: '1111' }).role === 'student');
+check('F 학부모 번호 없는 학생은 학부모 로그인 불가', env.v2('parentLogin', { name: '라학생', pin: '5678' }).error === 'LOGIN_FAILED');
+check('F 학부모 번호가 바뀌면 다시 로그인', (function(){
+  const r = env.admin('adminLoad');
+  env.admin('adminCommit', { baseRev: r.rev, ops: [{ op: 'patch', c: 'students', id: '1', set: { parentPhone: '010-1234-9999' } }] });
+  const after = env.v2('parentLoad', { token: pToken, studentId: 1 }).error;
+  const r2 = env.admin('adminLoad');
+  env.admin('adminCommit', { baseRev: r2.rev, ops: [{ op: 'patch', c: 'students', id: '1', set: { parentPhone: '010-1234-5678' } }] });
+  return after === 'SESSION_EXPIRED';
+})());
+check('F 학부모 번호가 돌아오면 다시 열람', env.v2('parentLoad', { token: pToken, studentId: 4 }).ok === true);
 check('F other student forbidden', env.v2('parentLoad', { token, studentId: 2 }).error === 'FORBIDDEN');
 const tampered = token.slice(0, -2) + (token.slice(-2) === 'AA' ? 'BB' : 'AA');
 check('F tampered token', env.v2('parentLoad', { token: tampered, studentId: 1 }).error === 'AUTH_REQUIRED');

@@ -102,9 +102,23 @@ function signParent_(payload) {
   return b64url_(Utilities.computeHmacSha256Signature(payload, sessionSecret_()));
 }
 
-function makeParentToken_(student) {
+/** 학부모 로그인에 쓰는 번호 — 학원에 적어둔 학부모 연락처 뒤 4자리 */
+function parentPinOf_(student) {
+  const digits = String((student && student.parentPhone) || '').replace(/[^0-9]/g, '');
+  return digits.length >= 4 ? digits.slice(-4) : '';
+}
+
+// 학부모 번호가 바뀌었는지만 알 수 있는 짧은 지문
+function parentFingerprint_(student) {
+  return sha256Hex_('ph:' + parentPinOf_(student) + ':' + String(student.id)).slice(0, 16);
+}
+
+/** role: 'parent'(형제 전부) | 'student'(본인만) */
+function makeParentToken_(student, role) {
+  const r = role === 'parent' ? 'p' : 's';
   const exp = Date.now() + AUTH.PARENT_TOKEN_DAYS * 86400000;
-  const payload = String(student.id) + '|' + exp + '|' + pinFingerprint_(student);
+  const fp = (r === 'p') ? parentFingerprint_(student) : pinFingerprint_(student);
+  const payload = String(student.id) + '|' + exp + '|' + fp + '|' + r;
   return b64url_(Utilities.newBlob(payload).getBytes()) + '.' + signParent_(payload);
 }
 
@@ -114,8 +128,13 @@ function familyOf_(student, students) {
   return students.filter(function (s) { return !s.withdrawDate && s.familyCode && s.familyCode === student.familyCode; });
 }
 
-/** 증표를 확인하고, 이 증표로 볼 수 있는 학생 목록(본인+형제자매)을 돌려줘요 */
-function verifyParentToken_(token, students) {
+/**
+ * 증표를 확인해서 { role, main, allowed } 를 돌려줘요.
+ *  - 학부모 증표(p): 본인 + 형제자매
+ *  - 학생 증표(s): 본인만
+ * 예전 증표에는 role 칸이 없어요. 그건 지금까지처럼 가족 보기로 쳐줘요.
+ */
+function parentSessionFromToken_(token, students) {
   const parts = String(token || '').split('.');
   if (parts.length !== 2) throw storeError_('AUTH_REQUIRED', '다시 로그인해주세요.');
   let payload;
@@ -124,10 +143,22 @@ function verifyParentToken_(token, students) {
   const fields = payload.split('|');
   if (Number(fields[1]) < Date.now()) throw storeError_('SESSION_EXPIRED', '로그인 기간(30일)이 지났어요. 다시 로그인해주세요.');
   const main = students.find(function (s) { return String(s.id) === fields[0] && !s.withdrawDate; });
-  if (!main || pinFingerprint_(main) !== fields[2]) {
+  if (!main) throw storeError_('SESSION_EXPIRED', '비밀번호가 바뀌었거나 등록 정보가 달라져서 다시 로그인이 필요해요.');
+
+  const marker = fields.length > 3 ? fields[3] : '';
+  const role = (marker === 's') ? 'student' : 'parent';
+  const expected = (marker === 'p') ? parentFingerprint_(main)
+    : (marker === 's') ? pinFingerprint_(main)
+    : pinFingerprint_(main);   // 옛 증표
+  if (expected !== fields[2]) {
     throw storeError_('SESSION_EXPIRED', '비밀번호가 바뀌었거나 등록 정보가 달라져서 다시 로그인이 필요해요.');
   }
-  return familyOf_(main, students);
+  return { role: role, main: main, allowed: (role === 'parent') ? familyOf_(main, students) : [main] };
+}
+
+/** 이 증표로 볼 수 있는 학생 목록 */
+function verifyParentToken_(token, students) {
+  return parentSessionFromToken_(token, students).allowed;
 }
 
 function requireStudentAccess_(allowedStudents, studentId) {

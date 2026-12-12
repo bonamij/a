@@ -118,21 +118,29 @@ function parentLogin_(body) {
   const snap = snapshot_();
   const students = snap.arrays.students.filter(function (s) { return !s.withdrawDate; });
   const nameKey = normalizeName_(name);
-  const student = students.find(function (s) { return normalizeName_(s.name) === nameKey && String(s.pin || '') === pin; });
+  const byName = students.filter(function (s) { return normalizeName_(s.name) === nameKey; });
+  const byPin = byName.find(function (s) { return String(s.pin || '') === pin; });
+  const byParent = byName.find(function (s) { return parentPinOf_(s) && parentPinOf_(s) === pin; });
+
+  // 학생 본인 비밀번호를 먼저 보고, 아니면 학부모 번호 뒤 4자리로 봐요.
+  let student = null, role = '';
+  if (byPin && !isWeakPin_(byPin.pin)) { student = byPin; role = 'student'; }
+  else if (byParent) { student = byParent; role = 'parent'; }
 
   if (!student) {
+    if (byPin) {
+      throw storeError_('PIN_NOT_SET', '아직 학원에서 비밀번호를 정하지 않았어요. 학원에 문의해주세요.');
+    }
     recordLoginFailure_(name);
     throw storeError_('LOGIN_FAILED', '일치하는 학생을 찾을 수 없어요. 이름과 비밀번호를 다시 확인해주시거나 학원에 문의해주세요.');
   }
-  if (isWeakPin_(student.pin)) {
-    throw storeError_('PIN_NOT_SET', '아직 학원에서 비밀번호를 정하지 않았어요. 학원에 문의해주세요.');
-  }
   clearLoginLock_(name);
 
-  const family = familyOf_(student, students);
+  const family = (role === 'parent') ? familyOf_(student, students) : [student];
   return {
     ok: true,
-    token: makeParentToken_(student),
+    role: role,
+    token: makeParentToken_(student, role),
     studentId: student.id,
     students: family.map(studentSummary_)
   };
@@ -140,12 +148,13 @@ function parentLogin_(body) {
 
 function parentLoad_(body) {
   const snap = snapshot_();
-  const family = verifyParentToken_(body.token, snap.arrays.students);
-  const student = requireStudentAccess_(family, body.studentId);
+  const session = parentSessionFromToken_(body.token, snap.arrays.students);
+  const student = requireStudentAccess_(session.allowed, body.studentId);
   return {
     ok: true,
     rev: snap.rev,
-    students: family.map(studentSummary_),
+    role: session.role,
+    students: session.allowed.map(studentSummary_),
     data: buildParentData_(snap, student)
   };
 }

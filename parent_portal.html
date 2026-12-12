@@ -96,6 +96,13 @@
   }
   .loading{text-align:center; padding:40px 0; color:var(--ink-soft); font-family:'Noto Sans KR',sans-serif; font-weight:500;}
 
+  .fam-cards{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px;}
+  .fam-card{flex:1 1 150px; min-width:150px; text-align:left; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
+    background:#fff; cursor:pointer; font-family:'Noto Sans KR',sans-serif;}
+  .fam-card.active{border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-soft, rgba(216,122,80,.18));}
+  .fam-name{font-size:14px; font-weight:700; color:var(--ink); margin-bottom:6px;}
+  .fam-now{font-size:10.5px; font-weight:700; color:#fff; background:var(--brand); border-radius:999px; padding:1px 7px; margin-left:4px;}
+  .fam-line{font-size:12px; color:var(--ink-soft); font-weight:500; line-height:1.7;}
   .sibling-tabs{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; justify-content:center;}
   .sibling-tab{padding:8px 16px; border-radius:20px; border:1px solid var(--line); background:#fff; font-size:13px; font-weight:700; color:var(--ink-soft); font-family:'Noto Sans KR',sans-serif; cursor:pointer;}
   .sibling-tab.active{background:var(--brand); border-color:var(--brand); color:#fff;}
@@ -230,13 +237,14 @@
           <input type="text" id="login-name" placeholder="예: 김민준" required>
         </div>
         <div class="field">
-          <label for="login-pin">비밀번호(핸드폰끝뒷4자리)</label>
+          <label for="login-pin">비밀번호 4자리</label>
           <input type="password" id="login-pin" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="예: 1234" required>
         </div>
         <button type="submit" class="btn" id="loginBtn">확인</button>
         <div class="error-msg" id="loginError"></div>
       </form>
-      <div class="login-note">본인(자녀)의 이름과 비밀번호(학원에 등록된 연락처 끝 4자리)를 입력하시면<br>학습 리포트를 확인하실 수 있어요.</div>
+      <div class="login-note"><b>학생</b>은 자기 이름과 자기 비밀번호를 넣으면 본인 것만 나와요.<br>
+      <b>학부모</b>는 자녀 이름과 <b>학부모 연락처 뒤 4자리</b>를 넣으면 형제 모두를 한 번에 보실 수 있어요.</div>
     </div>
   </div>
 
@@ -347,6 +355,7 @@ async function enableStudentPushNotifications(studentId){
 let cachedData = null;
 let currentData = null;
 let siblingList = [];
+let portalRole = 'parent';   // 'parent' = 형제 전부, 'student' = 본인만
 let currentStudentId = null;
 
 function escapeHtml(str){
@@ -458,6 +467,7 @@ async function login(e){
   try {
     const res = await portalApi_('parentLogin', { name, pin });
     parentToken = res.token;
+    portalRole = res.role || 'parent';
     siblingList = res.students || [];
     saveParentSession_(res.token, res.studentId);
     await showStudentReport(res.studentId);
@@ -476,9 +486,48 @@ async function login(e){
 async function loadStudentData_(studentId, force){
   if(!force && studentDataCache[studentId]) return studentDataCache[studentId];
   const res = await portalApi_('parentLoad', { token: parentToken, studentId });
-  siblingList = res.students || siblingList;
+  if(res.role) portalRole = res.role;
+  if(studentId === currentStudentId || !siblingList.length) siblingList = res.students || siblingList;
   studentDataCache[studentId] = res.data;
   return res.data;
+}
+
+/** 학부모 화면 맨 위 — 아이마다 오늘 상태를 한눈에, 누르면 그 아이 자세히 */
+function familyCardsHtml_(activeId){
+  if(portalRole !== 'parent' || siblingList.length < 2) return '';
+  const cards = siblingList.map(s => {
+    const d = studentDataCache[s.id];
+    const active = s.id === activeId;
+    let lines = '<div class="fam-line">불러오는 중…</div>';
+    if(d){
+      const today = d.todayKst || '';
+      const quizDone = (d.conceptTestRecords || []).some(r => r.date === today);
+      const hwLeft = (d.homeworkAssignments || []).filter(a => !((a.doneBy || []).length)).length;
+      const tests = (d.dailyTests || []).slice().sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      const last = tests[tests.length - 1];
+      lines = `<div class="fam-line">${quizDone ? '✅ 개념빈칸 풀었어요' : '⏳ 개념빈칸 아직이에요'}</div>`
+        + `<div class="fam-line">${hwLeft ? '📔 안 한 숙제 ' + hwLeft + '건' : '📔 숙제 다 했어요'}</div>`
+        + (last && typeof last.score === 'number' ? `<div class="fam-line">✏️ 최근 테스트 ${last.score}점</div>` : '');
+    }
+    return `<button type="button" class="fam-card${active ? ' active' : ''}"
+      onclick="showStudentReport(${s.id}).catch(err => alert(err.message))">
+      <div class="fam-name">${escapeHtml(s.name)}${active ? ' <span class="fam-now">보는 중</span>' : ''}</div>${lines}</button>`;
+  }).join('');
+  return `<div class="fam-cards">${cards}</div>`;
+}
+
+/** 형제 자료를 미리 받아둬야 카드에 상태가 떠요 */
+async function preloadFamily_(){
+  if(portalRole !== 'parent' || siblingList.length < 2) return;
+  const rest = siblingList.filter(s => !studentDataCache[s.id]);
+  if(!rest.length) return;
+  for(const s of rest){
+    try { await loadStudentData_(s.id); } catch(err) { /* 한 명 실패해도 나머지는 보여줘요 */ }
+  }
+  if(currentData && currentStudentId){
+    const me = (currentData.students || []).find(x => x.id === currentStudentId);
+    if(me) renderReport(currentData, me);
+  }
 }
 
 async function showStudentReport(studentId, force){
@@ -490,6 +539,7 @@ async function showStudentReport(studentId, force){
   if(!student) return;
   renderReport(data, student);
   ensurePushSetup_(student);
+  preloadFamily_();
 }
 
 // 🔔 알림 켜기 안내 (2026-09-15): 폰에서 '허용'을 눌러야만 켜져서, 로그인하면 바로 허용창을 띄우고
@@ -774,11 +824,7 @@ function renderReport(data, student){
   const todayStr = `${y}.${String(mo + 1).padStart(2,'0')}.${String(now.getDate()).padStart(2,'0')}`;
   const todayIsoForInput = `${y}-${String(mo + 1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
 
-  const siblingTabsHtml = siblingList.length > 1 ? `
-    <div class="sibling-tabs">
-      ${siblingList.map(s => `<button type="button" class="sibling-tab ${s.id === student.id ? 'active' : ''}" onclick="showStudentReport(${s.id}).catch(err => alert(err.message))">${escapeHtml(s.name)}</button>`).join('')}
-    </div>
-  ` : '';
+  const siblingTabsHtml = familyCardsHtml_(student.id);
 
   // 알림 배너: 보강 예정(오늘 또는 3일 이내), 다음 학교 시험 임박
   const alerts = [];

@@ -746,14 +746,17 @@
       <div id="loginBlockedCard" style="display:none;">
         <h3>🔑 포털에 로그인할 수 없는 학생 <span id="loginBlockedCount"></span></h3>
         <div class="lb-help">
-          비밀번호가 없거나 <b>0000</b>이면 학생이 로그인을 못 해요. 숙제 체크·개념빈칸 테스트도 못 하고요.<br>
-          학생 <b>본인 핸드폰 끝 4자리</b>를 넣고 저장하면 바로 들어갈 수 있어요.
+          학생은 <b>자기 이름 + 자기 비밀번호 4자리</b>로 들어가 자기 것만 봐요.<br>
+          학부모는 <b>자녀 이름 + 학부모 연락처 뒤 4자리</b>로 들어가 형제를 한 번에 봐요.
         </div>
+        <div id="loginBlockedStudentBox">
         <div class="lb-list" id="loginBlockedList"></div>
         <div class="lb-actions">
           <button type="button" class="btn small" onclick="saveLoginBlockedPins()">저장하고 로그인 열어주기</button>
           <span style="font-size:12px; color:#8C4A36; font-weight:600;">빈칸으로 둔 학생은 그대로 둬요.</span>
         </div>
+        </div>
+        <div id="parentLoginBlockedBox" style="display:none; margin-top:12px;"></div>
       </div>
 
       <div class="dash-stat-grid">
@@ -2340,7 +2343,14 @@ function renderStudentRow(s){
         ${s.bookProgress && Object.keys(s.bookProgress).length ? `<div style="font-size:11px; color:var(--ink-soft); font-family:'Noto Sans KR',sans-serif; margin-top:3px;">${Object.entries(s.bookProgress).map(([b,p]) => `${escapeHtml(b)} ${escapeHtml(p)}`).join(' · ')}</div>` : ''}
         ${s.topSProgress ? `<div style="font-size:11.5px; color:var(--gold); font-family:'Noto Sans KR',sans-serif; margin-top:3px;">최상위S ${escapeHtml(s.topSProgress)}</div>` : ''}
         ${!s.pin ? `<div style="font-size:11px; color:#B8391F; font-family:'Noto Sans KR',sans-serif; margin-top:3px;">🔑 비밀번호 미입력 (포털 로그인 불가)</div>` : ''}
-        ${s.familyCode ? `<div style="font-size:11px; color:var(--brand-dark); font-family:'Noto Sans KR',sans-serif; margin-top:3px;">👨‍👩‍👧 가족코드: ${escapeHtml(s.familyCode)}</div>` : ''}
+        ${s.familyCode
+          ? `<div style="font-size:11px; color:var(--brand-dark); font-family:'Noto Sans KR',sans-serif; margin-top:3px;">👨‍👩‍👧 ${escapeHtml(s.familyCode)}${familyMateNames_(s).length ? ' · 같은 집: ' + escapeHtml(familyMateNames_(s).join(', ')) : ' (아직 혼자예요)'}</div>`
+          : ''}
+        ${parentPinOf_(s)
+          ? (String(s.pin || '').trim() === parentPinOf_(s)
+              ? `<div style="font-size:11px; color:#B8391F; font-family:'Noto Sans KR',sans-serif; margin-top:3px;">👪 학생 비밀번호가 학부모 번호 뒤 4자리와 같아서 학부모 로그인이 안 돼요</div>`
+              : '')
+          : `<div style="font-size:11px; color:#B8391F; font-family:'Noto Sans KR',sans-serif; margin-top:3px;">👪 학부모 연락처가 없어 학부모 로그인이 안 돼요</div>`}
         ${s.enrollDate ? `<div style="font-size:11px; color:var(--ink-soft); font-family:'Space Mono',monospace; margin-top:3px;">📅 등록일 ${escapeHtml(s.enrollDate)}</div>` : ''}
       </td>
       <td><span class="badge gray">${escapeHtml(s.grade)}</span></td>
@@ -6981,11 +6991,47 @@ function loginBlockedStudents_(){
   });
 }
 
+/** 같은 가족코드로 묶인 다른 학생 이름 */
+function familyMateNames_(student){
+  if(!student || !student.familyCode) return [];
+  return students.filter(s => s.id !== student.id && s.familyCode === student.familyCode).map(s => s.name);
+}
+
+/** 학부모가 쓰는 열쇠 — 학부모 연락처 뒤 4자리 (포털 서버와 같은 규칙) */
+function parentPinOf_(student){
+  const digits = String((student && student.parentPhone) || '').replace(/[^0-9]/g, '');
+  return digits.length >= 4 ? digits.slice(-4) : '';
+}
+
+/** 학부모 로그인이 막힌 학생과 그 이유 */
+function parentLoginBlocked_(){
+  const out = [];
+  students.forEach(s => {
+    const p = parentPinOf_(s);
+    if(!p){ out.push({ s: s, why: '학부모 연락처가 없어요' }); return; }
+    if(String(s.pin || '').trim() === p) out.push({ s: s, why: '학생 비밀번호가 학부모 번호와 같아요' });
+  });
+  return out;
+}
+
 function renderLoginBlockedCard_(){
   const card = document.getElementById('loginBlockedCard');
   if(!card) return;
   const list = loginBlockedStudents_();
-  card.style.display = list.length ? '' : 'none';
+  const pBlocked = parentLoginBlocked_();
+  card.style.display = (list.length || pBlocked.length) ? '' : 'none';
+
+  // 학부모 로그인이 막힌 집 안내
+  const pBox = document.getElementById('parentLoginBlockedBox');
+  if(pBox){
+    pBox.style.display = pBlocked.length ? '' : 'none';
+    pBox.innerHTML = pBlocked.length ? ('<div class="lb-help" style="margin:0;">👪 <b>학부모 로그인이 안 되는 학생 ' + pBlocked.length + '명</b><br>'
+      + pBlocked.map(x => escapeHtml(x.s.name) + ' — ' + escapeHtml(x.why)).join('<br>')
+      + '<br>학생 목록에서 <b>학부모 연락처</b>를 넣어주세요. 학생 비밀번호와 끝 4자리가 겹치면 학생 쪽이 먼저라 학부모가 못 들어와요.</div>') : '';
+  }
+
+  const studentBox = document.getElementById('loginBlockedStudentBox');
+  if(studentBox) studentBox.style.display = list.length ? '' : 'none';
   if(!list.length) return;
   const countEl = document.getElementById('loginBlockedCount');
   if(countEl) countEl.textContent = list.length + '명';
@@ -6996,7 +7042,7 @@ function renderLoginBlockedCard_(){
   box.querySelectorAll('.lb-pin').forEach(el => { if(el.value) typed[el.dataset.sid] = el.value; });
   box.innerHTML = list.map(s => `
     <div class="lb-row">
-      <div class="lb-name">${escapeHtml(s.name)}<small>${escapeHtml(s.grade || '')}${s.className ? ' · ' + escapeHtml(s.className) : ''}</small></div>
+      <div class="lb-name">${escapeHtml(s.name)}<small>${escapeHtml(s.grade || '')}${s.className ? ' · ' + escapeHtml(s.className) : ''}${familyMateNames_(s).length ? ' · 👪 ' + escapeHtml(familyMateNames_(s).join(', ')) : ''}</small></div>
       <input type="text" class="lb-pin" id="lb-pin-${s.id}" data-sid="${s.id}" value="${escapeHtml(typed[s.id] || '')}"
              maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="끝 4자리" autocomplete="off"
              onkeydown="if(event.key==='Enter'){event.preventDefault();saveLoginBlockedPins();}">
