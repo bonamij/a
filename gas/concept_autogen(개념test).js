@@ -346,6 +346,95 @@ function conceptFallbackEntries_(target, data){
   return conceptEntriesOfGrade_(conceptGradeOfKey_(key, data));
 }
 
+/* ---------------------------------------------------------------
+   문제은행 자동 청소 (2026-12-13)
+   1) 대상 학생 전원이 맞혀서 끝난 문제는 지워요.
+   2) 그래도 대상별로 너무 쌓이면 오래된 것부터 지워요.
+   누군가 틀려서 아직 못 맞힌 문제는 어느 경우에도 안 지워요.
+   settings.conceptBankKeep = { '월목중2': 200 } 으로 상한을 바꿀 수 있고 0이면 상한 없음.
+--------------------------------------------------------------- */
+const CONCEPT_BANK_KEEP_DEFAULT = 150;
+
+/** 학생마다 아직 못 맞힌 / 맞혀서 끝낸 문제 id (포털의 재출제 규칙과 같아요) */
+function conceptProgressByStudent_(data){
+  const map = {};
+  const recs = ((data && data.conceptTestRecords) || []).slice()
+    .sort(function(a, b){ return (a.id || 0) - (b.id || 0); });
+  recs.forEach(function(r){
+    const m = map[r.studentId] || (map[r.studentId] = { outstanding: {}, done: {} });
+    (r.wrongItemIds || []).forEach(function(id){ m.outstanding[String(id)] = true; delete m.done[String(id)]; });
+    (r.correctItemIds || []).forEach(function(id){ delete m.outstanding[String(id)]; m.done[String(id)] = true; });
+  });
+  return map;
+}
+
+/** 지워도 되는 문제 id 목록 */
+function conceptBankItemsToDrop_(data){
+  const items = (data && data.conceptBankItems) || [];
+  if(!items.length) return [];
+  const progress = conceptProgressByStudent_(data);
+  const kidsByKey = {};
+  ((data && data.students) || []).forEach(function(s){
+    const k = conceptKeyOfStudent_(s);
+    if(!k) return;
+    (kidsByKey[k] || (kidsByKey[k] = [])).push(s);
+  });
+  const keepMap = ((data.settings || {}).conceptBankKeep) || {};
+
+  const byKey = {};
+  items.forEach(function(i){
+    const k = conceptItemKey_(i);
+    (byKey[k] || (byKey[k] = [])).push(i);
+  });
+
+  const drop = [];
+  Object.keys(byKey).forEach(function(k){
+    const kids = kidsByKey[k] || [];
+    const list = byKey[k].slice().sort(function(a, b){ return (a.id || 0) - (b.id || 0); }); // 오래된 것 먼저
+    const stillWrong = {}, finished = {};
+    list.forEach(function(i){
+      const id = String(i.id);
+      let done = 0, out = 0;
+      kids.forEach(function(s){
+        const m = progress[s.id];
+        if(!m) return;
+        if(m.outstanding[id]) out++;
+        else if(m.done[id]) done++;
+      });
+      if(out > 0) stillWrong[id] = true;
+      if(kids.length > 0 && done === kids.length) finished[id] = true;
+    });
+
+    const kept = [];
+    list.forEach(function(i){
+      if(finished[String(i.id)]) drop.push(i.id); else kept.push(i);
+    });
+
+    const raw = keepMap[k];
+    const keepN = (raw === undefined || raw === null) ? CONCEPT_BANK_KEEP_DEFAULT : Math.max(0, Number(raw) || 0);
+    if(keepN > 0 && kept.length > keepN){
+      let over = kept.length - keepN;
+      for(let i = 0; i < kept.length && over > 0; i++){
+        if(stillWrong[String(kept[i].id)]) continue;
+        drop.push(kept[i].id);
+        over--;
+      }
+    }
+  });
+  return drop;
+}
+
+/** 밤마다 한 번 — 다 맞힌 문제와 넘치는 옛 문제를 정리해요 */
+function cleanupConceptBank_(data){
+  if(!isMigrated_()) return 0;
+  const drop = conceptBankItemsToDrop_(data);
+  if(!drop.length) return 0;
+  const ops = drop.map(function(id){ return { op: 'del', c: 'conceptBankItems', id: String(id) }; });
+  const result = withLock_(function(){ return commitOps_(ops, 'autogen-cleanup'); });
+  const n = (result && result.applied) ? result.applied.length : drop.length;
+  data.conceptBankItems = (data.conceptBankItems || []).filter(function(i){ return drop.indexOf(i.id) < 0; });
+  return n;
+}
 // 2026-09-18 변경: 검토 대기함을 거치지 않고 만든 문제를 바로 문제은행에 넣어요(선생님 결정).
 // 새 문제에는 autoDate(한국 날짜)를 붙이고, 학생 화면은 그날 새로 만든 문제를 먼저 내요.
 // 개별학생 대상 문제만 예전처럼 검토 대기함으로 가요 (문제은행은 반 단위라서).
@@ -357,6 +446,12 @@ function generateDailyConceptQuestions(){
     Logger.log('❌ 데이터를 정상적으로 불러오지 못해서 안전하게 중단했어요. (다음 예약 실행 때 다시 시도돼요)');
     return;
   }
+
+  // 다 맞혀서 끝난 문제와 넘치는 옛 문제를 먼저 치워요 (실패해도 출제는 그대로 진행)
+  let cleaned = 0;
+  try { cleaned = cleanupConceptBank_(data); }
+  catch(e){ Logger.log('⚠️ 문제은행 청소는 못 했어요(출제는 계속해요): ' + (e.message || e)); }
+  if(cleaned) Logger.log('🧹 문제은행에서 ' + cleaned + '개를 정리했어요.');
 
   const kstNow = new Date(Date.now() + 9 * 3600 * 1000);
   const todayKst = kstNow.toISOString().slice(0, 10);
@@ -523,7 +618,7 @@ function generateDailyConceptQuestions(){
       sendPushToTokens(
         data.adminPushTokens,
         failed.length ? '⚠️ 개념문제 자동 출제 일부 실패' : '🧩 오늘의 개념문제를 자동 출제했어요',
-        (done.length ? '출제: ' + done.join(', ') : '') + (failed.length ? (done.length ? ' / ' : '') + '실패: ' + failed.join(' | ').slice(0, 150) : ''),
+        (done.length ? '출제: ' + done.join(', ') : '') + (cleaned ? ' / 정리 ' + cleaned + '개' : '') + (failed.length ? (done.length ? ' / ' : '') + '실패: ' + failed.join(' | ').slice(0, 150) : ''),
         './imm_academy_system.html'
       );
     }
