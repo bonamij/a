@@ -445,6 +445,13 @@
   .crv-chips{ display:flex; gap:4px; flex-wrap:wrap; }
   .crv-chip{ padding:3px 9px; font-size:11px; background:var(--cream-alt); color:var(--ink-soft); border-color:var(--line); }
   .crv-chip.on{ background:var(--brand); color:#fff; border-color:var(--brand); }
+  .csc{ font-family:'Noto Sans KR',sans-serif; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:11px; background:var(--cream-alt); }
+  .csc-head{ display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:7px; font-size:12px; font-weight:700; }
+  .csc-btn{ padding:3px 10px; font-size:11px; background:#fff; color:var(--ink-soft); border-color:var(--line); }
+  .csc-btn.on{ background:var(--brand); color:#fff; border-color:var(--brand); }
+  .csc-note{ font-size:11.5px; color:var(--ink-soft); margin-bottom:4px; }
+  .csc-warn{ font-size:11.5px; color:#B4472B; margin-bottom:4px; font-weight:600; }
+  .csc-recent{ font-size:11px; color:var(--brand-dark); background:var(--brand-soft); border-radius:6px; padding:4px 8px; margin-top:5px; }
   .crv-tag{ font-size:10.5px; color:var(--brand-dark); background:var(--brand-soft); padding:2px 7px; border-radius:999px; }
   .up-whole{ font-size:11.5px; color:var(--ink-soft); font-weight:600; font-family:'Noto Sans KR',sans-serif; margin-bottom:10px; }
   .up-terms{ display:flex; gap:10px; flex-wrap:wrap; margin:0 0 14px; }
@@ -3401,6 +3408,11 @@ async function toggleUnitDone_(clsEnc, unitEnc, checked){
   else delete map[cls][unit];
   appSettings = Object.assign({}, appSettings, { unitProgress: map });
   renderUnitProgress_();
+  // 진도를 체크하면 개념빈칸 범위도 따라와요 (범위 모드가 '진도 따라 자동'일 때만)
+  if(syncConceptScopeFromProgress_(cls)){
+    renderConceptUnitPicker(conceptTargets_());
+    scheduleSync();
+  }
   try {
     await apiCall_('adminCommit', { baseRev: lastRev, ops: [{ op: 'put', c: 'settings', id: 'unitProgress', data: map }] });
   } catch(err){
@@ -3938,6 +3950,152 @@ function conceptSelectedUnits_(key){
   return within.length ? within : all;
 }
 
+/* ---------------------------------------------------------------
+   진도 체크 → 개념빈칸 범위 (2026-12-13)
+   진도에서 "배웠다"고 체크한 소단원만 개념빈칸 범위가 돼요.
+   두 표의 이름이 조금 달라서, 번호·학년표시·띄어쓰기를 떼고 이름으로 맞춰요.
+--------------------------------------------------------------- */
+
+/** '중3-1 1-3 실수의 대소 관계' → '실수의대소관계' */
+function unitTitleKey_(name){
+  return String(name || '')
+    .replace(/^(초[1-6]-[12]|중[1-3](-[12])?)\s+/, '')
+    .replace(/^[0-9]+단원\s*/, '')
+    .replace(/^[0-9]+(-[0-9]+)*\s*/, '')
+    .replace(/\s+/g, '');
+}
+
+/** 이름이 달라서 자동으로는 못 잇는 짝 (개념 이름 → 진도 이름) */
+const CONCEPT_PROGRESS_ALIAS = {
+  '실수의대소관계': '무리수와실수',
+  '인수분해의활용': '인수분해공식의활용',
+  '제곱근을이용한풀이': '제곱근과근의공식을이용한풀이',
+  '이차방정식의근의공식': '제곱근과근의공식을이용한풀이',
+  '이차함수와y=ax²의그래프': 'y=ax²의그래프',
+  '이차함수의식구하기': '이차함수의활용'
+};
+
+/** 진도 과정 + 학기 → 개념 과정 (중1은 1·2학기가 한 과정이에요) */
+const PROGRESS_TERM_TO_CONCEPT = {
+  '초5': { '1학기': '초5-1', '2학기': '초5-2' },
+  '초6': { '1학기': '초6-1', '2학기': '초6-2' },
+  '중1': { '1학기': '중1', '2학기': '중1' },
+  '중2': { '1학기': '중2-1', '2학기': '중2-2' },
+  '중3': { '1학기': '중3-1', '2학기': '' }
+};
+
+/** 체크한 진도를 개념 과정별로 나눠 담아요 { '중2-2': { 이름키: 날짜 } } */
+function progressDoneByConceptGrade_(key){
+  const pg = gradeOfProgressKey_(key);
+  const table = PROGRESS_TERM_TO_CONCEPT[pg] || {};
+  const done = unitProgressMap_()[key] || {};
+  const out = {};
+  (PROGRESS_CURRICULUM[pg] || []).forEach(ch => {
+    const cg = table[ch.term || ''] || '';
+    if(!cg) return;
+    const bag = out[cg] || (out[cg] = {});
+    ch.units.forEach(u => {
+      if(!done[u]) return;
+      const t = unitTitleKey_(u);
+      const d = String(done[u] || '');
+      if(bag[t] === undefined || d > bag[t]) bag[t] = d;
+    });
+  });
+  return out;
+}
+
+/** 그 과정에서 진도상 이미 배운 개념 소단원 — 최근에 배운 것이 앞에 와요 */
+function conceptLearnedUnitsOfGrade_(key, grade){
+  const bag = progressDoneByConceptGrade_(key)[grade];
+  if(!bag) return [];
+  const dateOf = t => {
+    if(bag[t] !== undefined) return bag[t];
+    const alias = CONCEPT_PROGRESS_ALIAS[t];
+    return alias !== undefined ? bag[alias] : undefined;
+  };
+  const out = [];
+  (CONCEPT_CURRICULUM_BY_GRADE[grade] || []).forEach(ch => {
+    const chDate = dateOf(unitTitleKey_(ch.chapter));   // 대단원 이름으로 체크된 경우(초등)
+    ch.units.forEach(u => {
+      const d = dateOf(unitTitleKey_(u));
+      const when = (d !== undefined) ? d : chDate;
+      if(when !== undefined) out.push({ unit: u, when: when || '' });
+    });
+  });
+  out.sort((a, b) => String(b.when).localeCompare(String(a.when)));
+  return out.map(o => o.unit);
+}
+
+/** 지금 나가는 과정에서 진도상 배운 소단원 */
+function conceptUnitsFromProgress_(key){
+  return conceptLearnedUnitsOfGrade_(key, conceptGradeOfKey_(key));
+}
+
+/** 지금 나가는 과정 말고, 진도로 이미 배운 다른 과정들 (복습 후보) */
+function conceptLearnedOtherGrades_(key){
+  const now = conceptGradeOfKey_(key);
+  const bags = progressDoneByConceptGrade_(key);
+  return Object.keys(bags)
+    .filter(g => g !== now && CONCEPT_CURRICULUM_BY_GRADE[g])
+    .map(g => ({ grade: g, units: conceptLearnedUnitsOfGrade_(key, g) }))
+    .filter(x => x.units.length);
+}
+
+/** 진도로 배운 지난 과정을 복습으로 바로 켜줘요 */
+async function applyConceptReviewFromProgress_(keyEnc){
+  const key = decodeURIComponent(keyEnc);
+  const others = conceptLearnedOtherGrades_(key);
+  if(!others.length){ showToast('진도에 지난 과정 기록이 없어요.', 'warn'); return; }
+  const pick = others[others.length - 1];
+  const cur = conceptReviewOf_(key);
+  await saveConceptReview_(key, { grade: pick.grade, units: pick.units.slice(), perDay: (cur && cur.perDay) || 2 });
+  showToast('🔁 ' + pick.grade + '에서 배운 ' + pick.units.length + '개 단원을 복습으로 켰어요.', 'ok');
+}
+
+/** 범위를 진도에 맡길지(progress) 직접 고를지(manual). 기본은 진도예요. */
+function conceptScopeMap_(){
+  const v = appSettings && appSettings.conceptScope;
+  return (v && typeof v === 'object') ? v : {};
+}
+function conceptScopeMode_(key){ return conceptScopeMap_()[key] === 'manual' ? 'manual' : 'progress'; }
+
+/** 진도 체크가 너무 적으면 과정 전체로 둬요 — 문제가 안 나오는 게 더 나쁘니까요. */
+const CONCEPT_PROGRESS_MIN = 3;
+function conceptProgressScope_(key){
+  const units = conceptUnitsFromProgress_(key);
+  return units.length >= CONCEPT_PROGRESS_MIN ? units : [];
+}
+
+/** 진도 모드인 대상의 저장값을 진도에 맞춰 고쳐요. 바뀌었으면 true */
+function syncConceptScopeFromProgress_(key){
+  if(conceptScopeMode_(key) !== 'progress') return false;
+  const next = conceptCollapseToAll_(key, conceptProgressScope_(key));
+  const now = conceptEnabledUnits[key] || [];
+  if(now.join('\u0001') === next.join('\u0001')) return false;
+  conceptEnabledUnits[key] = next;
+  return true;
+}
+function syncAllConceptScopes_(){
+  let changed = false;
+  conceptTargets_().forEach(t => { if(syncConceptScopeFromProgress_(t.key)) changed = true; });
+  return changed;
+}
+
+/** 범위 모드 바꾸기 */
+async function setConceptScopeMode(key, mode){
+  const map = Object.assign({}, conceptScopeMap_());
+  if(mode === 'manual') map[key] = 'manual'; else delete map[key];
+  appSettings = Object.assign({}, appSettings, { conceptScope: map });
+  if(mode !== 'manual') syncConceptScopeFromProgress_(key);
+  renderConceptUnitPicker(conceptTargets_());
+  scheduleSync();
+  try {
+    await apiCall_('adminCommit', { baseRev: lastRev, ops: [{ op: 'put', c: 'settings', id: 'conceptScope', data: map }] });
+  } catch(err){
+    showToast('❌ 범위 설정 저장 실패: ' + err.message, 'error');
+  }
+}
+
 /** 전부 고른 것과 같으면 빈 배열로 저장해요(= 과정 전체 따라감) */
 function conceptCollapseToAll_(key, units){
   const all = conceptAllUnitsOfKey_(key);
@@ -4046,6 +4204,40 @@ async function applyConceptReviewPreset(keyEnc){
   showToast('🔁 ' + preset.label + ' ' + preset.units.length + '개를 켰어요.', 'ok');
 }
 
+/** 펼친 카드 위쪽 출제 범위 칸 */
+function conceptScopeBlockHtml_(key, grade){
+  const esc = escapeHtml;
+  const safeK = encodeURIComponent(key);
+  const mode = conceptScopeMode_(key);
+  const prog = conceptUnitsFromProgress_(key);
+  const enough = prog.length >= CONCEPT_PROGRESS_MIN;
+  const btn = (m, label) => '<button type="button" class="btn small csc-btn' + (mode === m ? ' on' : '') + '"'
+    + ' onclick="setConceptScopeMode(decodeURIComponent(&quot;' + safeK + '&quot;), &quot;' + m + '&quot;)">' + label + '</button>';
+  let body;
+  if(mode === 'progress'){
+    if(enough){
+      const recent = prog.slice(0, 3).map(u => esc(u.replace(/^(초[1-6]-[12]|중[1-3](-[12])?) /, ''))).join(' · ');
+      body = '<div class="csc-note">진도에서 배웠다고 체크한 <b>' + prog.length + '개 소단원</b>에서만 나와요.</div>'
+        + '<div class="csc-note">최근에 배운 단원이 더 자주 나오고, 예전에 배운 단원은 복습으로 계속 섞여요.</div>'
+        + '<div class="csc-recent">최근 배운 것 — ' + recent + '</div>';
+    } else {
+      body = '<div class="csc-warn">진도 체크가 ' + prog.length + '개뿐이라 아직 ' + esc(grade) + ' 전체에서 나가요.</div>'
+        + '<div class="csc-note">진도 관리에서 배운 단원을 체크하면 범위가 저절로 좁혀져요. (' + CONCEPT_PROGRESS_MIN + '개부터)</div>';
+    }
+  } else {
+    body = '<div class="csc-note">아래에서 켠 소단원에서만 나와요. 진도를 체크해도 범위는 안 바뀌어요.</div>'
+      + (prog.length ? '<div class="csc-note">참고 — 진도로는 ' + prog.length + '개를 배웠어요.</div>' : '');
+  }
+  // 진도로 지난 과정까지 배웠는데 복습이 꺼져 있으면 한 번에 켤 수 있게 권해요.
+  const others = conceptLearnedOtherGrades_(key);
+  const rv = conceptReviewOf_(key);
+  if(others.length && !(rv && rv.perDay)){
+    const o = others[others.length - 1];
+    body += '<div class="csc-note" style="margin-top:7px;">진도로는 <b>' + esc(o.grade) + '</b>도 ' + o.units.length + '개 배웠어요. 그것도 복습으로 같이 낼까요? '
+      + '<button type="button" class="btn small csc-btn" onclick="applyConceptReviewFromProgress_(&quot;' + safeK + '&quot;)">🔁 진도대로 복습 켜기</button></div>';
+  }
+  return '<div class="csc"><div class="csc-head">📘 출제 범위' + btn('progress', '진도 따라 자동') + btn('manual', '직접 고르기') + '</div>' + body + '</div>';
+}
 /** 펼친 카드 아래쪽 복습 칸 */
 function conceptReviewBlockHtml_(key, mainGrade){
   const kE = encodeURIComponent(key), esc = escapeHtml;
@@ -4258,9 +4450,11 @@ function renderConceptUnitPicker(targets){
     const picked = conceptGradeMap_()[key];
     const kids = studentsOfConceptKey_(key).length;
 
+    const scopeMode = conceptScopeMode_(key);
     const summary = !grade
       ? '과정을 골라주세요'
-      : grade + ' · ' + selected.length + (isAll ? '개(과정 전체)' : '개');
+      : grade + ' · ' + (isAll ? ('과정 전체 ' + all.length + '개')
+          : ((scopeMode === 'progress' ? '진도 ' : '') + selected.length + '개'));
 
     const head = `
       <button type="button" onclick="toggleConceptPickerClass('${safeK}')"
@@ -4268,7 +4462,9 @@ function renderConceptUnitPicker(targets){
         <span style="font-size:12px; color:var(--ink-soft); width:12px;">${open ? '▾' : '▸'}</span>
         <span style="font-size:13px; font-weight:700; font-family:'Noto Sans KR',sans-serif;">${escapeHtml(t.label)}</span>
         <span style="font-size:11.5px; color:${grade ? 'var(--ink-soft)' : '#B4472B'}; font-family:'Noto Sans KR',sans-serif;">${escapeHtml(summary)}</span>
-        ${picked ? '' : '<span style="font-size:10.5px; color:var(--ink-soft); background:var(--cream-alt); padding:2px 7px; border-radius:999px;">진도 따라감</span>'}
+        ${scopeMode === 'progress'
+          ? '<span style="font-size:10.5px; color:#2F6B4F; background:#E6F2EA; padding:2px 7px; border-radius:999px;">📘 진도 따라 자동</span>'
+          : '<span style="font-size:10.5px; color:var(--ink-soft); background:var(--cream-alt); padding:2px 7px; border-radius:999px;">✋ 직접 고름</span>'}
         ${conceptReviewBadge_(key)}
         <span style="margin-left:auto; font-size:11px; color:var(--ink-soft);">${open ? '접기' : '설정'}</span>
       </button>`;
@@ -4324,11 +4520,12 @@ function renderConceptUnitPicker(targets){
       ${head}
       <div style="padding:0 13px 13px 13px;">
         ${gradeSelect}
-        <div style="font-size:11.5px; color:var(--ink-soft); margin-bottom:10px; font-family:'Noto Sans KR',sans-serif;">
+        <div style="font-size:11.5px; color:var(--ink-soft); margin-bottom:10px; font-family:'Noto Sans KR',sans-serif; ${scopeMode === 'progress' ? 'display:none;' : ''}">
           ${isAll ? (grade + ' 전체 ' + all.length + '개에서 나가요.') : (selected.length + '개 소단원에서만 나가요.')}
           ${isAll ? '' : `<button type="button" class="btn small" style="padding:2px 7px; font-size:10.5px; margin-left:6px; background:var(--cream-alt); color:var(--ink-soft); border-color:var(--line);"
             onclick="setConceptUnitScope('${safeK}', 'all', -1)">과정 전체로</button>`}
         </div>
+        ${conceptScopeBlockHtml_(key, grade)}
         ${chapters}
         ${conceptReviewBlockHtml_(key, grade)}
       </div>
@@ -4375,12 +4572,20 @@ function applyConceptScope_(key, mode, scopeUnits){
 }
 
 /** 대단원 단위로 한 번에 켜고/끄기 */
+function warnConceptScopeLocked_(key){
+  if(conceptScopeMode_(key) === 'manual') return false;
+  showToast('지금은 진도 따라 자동이에요. 직접 고르려면 위에서 「직접 고르기」를 눌러주세요.', 'warn');
+  return true;
+}
+
 async function setConceptUnitScope(key, mode, chapterIdx){
+  if(warnConceptScopeLocked_(key)) return;
   const chs = conceptChaptersOfKey_(key);
   applyConceptScope_(key, mode, (chs[chapterIdx] || {}).units || []);
 }
 
 async function toggleConceptUnit(key, unitName){
+  if(warnConceptScopeLocked_(key)) return;
   applyConceptUnitToggle_({ conceptEnabledUnits }, key, unitName);
   renderConceptUnitPicker(conceptTargets_());
   scheduleSync();
@@ -7218,6 +7423,8 @@ function applyAllData(data){
     if(brandEl) brandEl.textContent = data.academyName;
   }
   updateAdminPushButtonState();
+  // 다른 기기에서 진도를 바꿨을 수도 있어서, 불러온 뒤 개념 범위를 한 번 맞춰요
+  if(syncAllConceptScopes_()) scheduleSync();
 }
 
 function exportBackup(){

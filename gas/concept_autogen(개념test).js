@@ -423,7 +423,12 @@ function generateDailyConceptQuestions(){
       const reviewCfg = isBank ? conceptReviewConfig_(key, data) : null;
       const reviewCount = reviewCfg ? reviewCfg.perDay : 0;
 
-      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, questionsPerClass, data);
+      // 관리자 앱이 '진도 따라 자동'으로 넣어준 범위는 최근에 배운 단원이 앞에 와요.
+      const scopeMode = (((data.settings || {}).conceptScope) || {})[key];
+      const enabledForKey = ((data.conceptEnabledUnits || {})[key]) || [];
+      const recentFirst = isBank && scopeMode !== 'manual' && enabledForKey.length > 0;
+
+      const newItems = generateConceptQuestionsForTarget_(target, existing, activeUnitsForTarget, questionsPerClass, data, false, recentFirst);
       if(newItems.length === 0) throw new Error('AI가 쓸 수 있는 문제를 하나도 돌려주지 않았어요.');
 
       newItems.forEach(item => {
@@ -605,7 +610,7 @@ function getActiveConceptTargets_(data){
 
 /** 기존 callGeminiWithRetry()를 그대로 재사용해서 문제를 생성해요 (텍스트만 필요, 사진 없음) */
 /** conceptOnly 를 주면 유제 없이 개념 빈칸 문제만 만들어요 (지난 과정 복습용). */
-function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsForTarget, questionsPerClass, fallbackData, conceptOnly){
+function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsForTarget, questionsPerClass, fallbackData, conceptOnly, recentFirst){
   if(typeof callGeminiWithRetry !== 'function'){
     throw new Error('callGeminiWithRetry 함수를 찾을 수 없어요. 기존 Code.gs와 같은 프로젝트에 있는지 확인해주세요.');
   }
@@ -627,13 +632,18 @@ function generateConceptQuestionsForTarget_(target, existingItems, activeUnitsFo
   const isElementary = unitEntries.length > 0 && unitEntries.every(function(e){ return /^초/.test(String(e[0])); });
   const schoolWord = isElementary ? '초등학교' : '중학교';
 
+  // 진도 순서로 들어온 범위면 최근 단원 위주 + 예전 단원 복습이 되게 해요.
+  const orderLine = recentFirst
+    ? '\n아래 개념 요약은 최근에 배운 순서야(맨 위가 가장 최근에 배운 것). 위에서 3개 소단원에서 절반 이상을 내고, 나머지는 아래쪽(예전에 배운 것)에서 골고루 섞어 복습이 되게 해줘.'
+    : '';
+
   const shapeLine = conceptOnly
     ? '문제 하나는 [빈칸채우기 3지선다 개념문제 1개]야. 유제는 만들지 마.\n지난 학년에 배운 걸 기억하는지만 확인하는 거라, 용어와 공식을 정확히 아는지 묻는 문제로 만들어줘.'
     : '문제 하나는 [빈칸채우기 3지선다 개념문제 1개] + [그 개념을 바로 써먹는 아주 기초적인 3지선다 유제 1개] 한 쌍이야.';
 
   const promptText = `너는 ${schoolWord} 수학 개념 문제를 만드는 출제자야.
 아래 "개념 요약"에 적힌 소단원의 학년·학기 범위만 다뤄. 그 범위를 벗어난 내용은 쓰지 마.
-아래 "개념 요약"을 바탕으로, 서로 다른 소단원에서 총 ${questionsPerClass}개의 문제를 새로 만들어줘.
+아래 "개념 요약"을 바탕으로, 서로 다른 소단원에서 총 ${questionsPerClass}개의 문제를 새로 만들어줘.${orderLine}
 ${shapeLine}
 [개념 요약]
 ${curriculumText}
