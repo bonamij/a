@@ -1348,21 +1348,27 @@
       </div>
 
       <div class="card">
-        <div class="card-head">
-          <div>
-            <h3>📦 문제 묶음 한 번에 넣기</h3>
-            <div class="sub">개념빈칸과 유제를 짝지어 JSON으로 붙여넣으면 한 번에 들어가요. 같은 반에 똑같은 문제가 이미 있으면 건너뛰어요.</div>
-          </div>
-          <div class="field" style="margin-bottom:0;">
-            <label for="cqImportClass">넣을 반</label>
-            <select id="cqImportClass" multiple size="3" style="min-width:140px;"></select>
-          </div>
+        <button type="button" onclick="toggleConceptImportBox()"
+          style="width:100%; display:block; background:none; border:0; padding:0; cursor:pointer; text-align:left; font:inherit;">
+          <span style="display:flex; align-items:center; gap:9px;">
+            <span id="cqImportArrow" style="font-size:12px; color:var(--ink-soft);">▸</span>
+            <h3 style="margin:0; white-space:nowrap;">📦 문제 묶음 한 번에 넣기</h3>
+            <span id="cqImportToggleLabel" style="margin-left:auto; font-size:11px; color:var(--ink-soft); white-space:nowrap;">열기</span>
+          </span>
+          <span class="sub" style="display:block; margin:3px 0 0 21px;">평소엔 안 써도 돼요 — 문제는 밤에 저절로 만들어져요</span>
+        </button>
+        <div id="cqImportBox" style="display:none; margin-top:12px;">
+        <div class="sub" style="margin-bottom:10px;">시험 범위 문제를 미리 쌓아두거나 직접 쓴 문제를 넣을 때만 써요. 개념빈칸과 유제를 짝지어 JSON으로 붙여넣으면 한 번에 들어가고, 같은 반에 똑같은 문제가 이미 있으면 건너뛰어요.</div>
+        <div class="field" style="margin-bottom:10px;">
+          <label for="cqImportClass">넣을 반</label>
+          <select id="cqImportClass" multiple size="3" style="min-width:140px;"></select>
         </div>
         <textarea id="cqImportJson" rows="5" placeholder='[{"unit":"3-1 닮음의 뜻과 성질","question":"두 도형이 닮음일 때 대응변의 길이의 ___는 일정하다.","choices":["비","합","차"],"correctIndex":0,"example":{"question":"닮음비가 2:3인 두 삼각형에서 한 변이 4cm일 때 대응변은?","choices":["6cm","5cm","8cm"],"correctIndex":0}}]'
           style="width:100%; box-sizing:border-box; padding:10px; border:1px solid var(--line); border-radius:8px; font-family:'Space Mono',monospace; font-size:12px;"></textarea>
         <div style="display:flex; gap:8px; margin-top:10px; align-items:center; flex-wrap:wrap;">
           <button type="button" class="btn small" onclick="importConceptBundle()">📦 문제은행에 넣기</button>
           <span id="cqImportMsg" style="font-size:12px; color:var(--ink-soft); font-weight:600;"></span>
+        </div>
         </div>
       </div>
 
@@ -4830,6 +4836,18 @@ function refreshConceptImportClasses_(){
 }
 
 /** 개념빈칸 + 유제 묶음을 JSON으로 받아 문제은행에 넣어요 */
+/** 평소에는 접어두는 칸 — 새로고침하면 다시 접혀요 */
+function toggleConceptImportBox(){
+  const box = document.getElementById('cqImportBox');
+  if(!box) return;
+  const open = box.style.display === 'none';
+  box.style.display = open ? '' : 'none';
+  const arrow = document.getElementById('cqImportArrow');
+  const label = document.getElementById('cqImportToggleLabel');
+  if(arrow) arrow.textContent = open ? '▾' : '▸';
+  if(label) label.textContent = open ? '접기' : '열기';
+}
+
 function importConceptBundle(){
   const msg = document.getElementById('cqImportMsg');
   const say = (t, bad) => { if(msg){ msg.textContent = t; msg.style.color = bad ? '#B4472B' : 'var(--brand-dark)'; } };
