@@ -80,6 +80,32 @@
   .report-head .academy{font-size:11px; letter-spacing:2px; color:var(--ink-soft); text-transform:uppercase; font-family:'Noto Sans KR',sans-serif;}
   .report-head h2{font-size:21px; margin-top:6px;}
   .report-head .meta{font-size:12.5px; color:var(--ink-soft); margin-top:8px; font-family:'Space Mono',monospace;}
+  /* 🏠 홈 — 오늘 할 일과 출결을 맨 위에 한눈에 (2026-12-18) */
+  .home-wrap{display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:4px 0 20px;}
+  .home-ring{width:92px; height:92px; border-radius:50%; flex:none; display:flex; align-items:center;
+    justify-content:center; position:relative;}
+  .home-ring::after{content:''; position:absolute; inset:10px; background:var(--card, #fff); border-radius:50%;}
+  .home-ring span{position:relative; z-index:1; font-size:19px; font-weight:800; color:var(--brand-dark);
+    font-family:'Space Mono',monospace;}
+  .home-att{flex:1; min-width:120px; font-size:12px; font-weight:600; color:var(--ink-soft); line-height:1.9;}
+  .home-att b{color:var(--ink);}
+  .home-todo{display:flex; gap:9px; margin-bottom:20px;}
+  .home-tile{flex:1; min-width:0; border:1px solid var(--line); border-radius:12px; padding:12px 8px;
+    background:#fff; text-align:center; cursor:pointer; font-family:'Noto Sans KR',sans-serif;}
+  .home-tile.todo{border-color:var(--brand); background:var(--brand-soft);}
+  .home-tile-ico{font-size:19px; display:block; margin-bottom:4px;}
+  .home-tile-name{font-size:12px; font-weight:700; color:var(--ink); display:block;}
+  .home-tile-sub{font-size:11px; font-weight:600; color:var(--ink-soft); display:block; margin-top:3px;}
+  .home-tile.todo .home-tile-sub{color:var(--brand-dark);}
+
+  /* 접히는 칸 — 제목만 보이고, 누르면 펼쳐져요 */
+  .report-section.rsec{margin-bottom:0; border-bottom:1px solid var(--line);}
+  .report-section.rsec > h4{margin:0; padding:14px 2px; cursor:pointer; display:flex; align-items:center; gap:6px;}
+  .rsec-arrow{margin-left:auto; font-size:11px; color:var(--ink-soft); transition:transform .15s;}
+  .rsec.open .rsec-arrow{transform:rotate(180deg);}
+  .rsec .rsec-body{display:none; padding-bottom:16px;}
+  .rsec.open .rsec-body{display:block;}
+  .rsec-label{font-size:11.5px; font-weight:700; color:var(--ink-soft); margin:18px 0 2px; letter-spacing:.02em;}
   .report-section{margin-bottom:22px;}
   .report-section h4{font-size:14px; color:var(--brand-dark); margin-bottom:10px;}
   .report-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:12px 20px; font-size:13.5px; font-family:'Noto Sans KR',sans-serif; font-weight:500;}
@@ -565,6 +591,71 @@ async function loadStudentData_(studentId, force){
   return res.data;
 }
 
+/** 🏠 오늘 할 일 + 이번 달 출결 — 리포트 맨 위에 붙어요 */
+function homeTodayHtml_(o){
+  const quizDone = (o.data.conceptTestRecords || []).some(r => r.studentId === o.student.id && r.date === o.todayIso);
+  const hwLeft = (o.visibleHomework || []).filter(a => !(a.doneBy || []).includes(o.student.id)).length;
+
+  const tile = (id, ico, name, sub, todo) => `
+    <button type="button" class="home-tile${todo ? ' todo' : ''}" onclick="openReportSection_('${id}')">
+      <span class="home-tile-ico">${ico}</span>
+      <span class="home-tile-name">${name}</span>
+      <span class="home-tile-sub">${sub}</span>
+    </button>`;
+
+  const tiles = tile('conceptQuizSection', '🧩', '개념빈칸', quizDone ? '다 풀었어요' : '아직이에요', !quizDone)
+    + tile('hwChecklistSection', '✅', '숙제', hwLeft ? hwLeft + '개 남음' : '다 했어요', hwLeft > 0)
+    + tile('dailyTestSection', '✏️', '테스트', o.avgScore !== null ? '평균 ' + o.avgScore + '점' : '기록 없음', false);
+
+  const come = (o.attCounts.출석 || 0) + (o.attCounts.지각 || 0) + (o.attCounts.조퇴 || 0);
+  const absent = o.attCounts.결석 || 0;
+  const all = come + absent;
+  const rate = all ? Math.round(come / all * 100) : 0;
+  const ring = all
+    ? `<div class="home-wrap">
+        <div class="home-ring" style="background:conic-gradient(var(--brand) 0 ${rate}%, var(--cream-alt) ${rate}% 100%);"><span>${rate}%</span></div>
+        <div class="home-att">
+          이번 달 출결<br>
+          <b>${come}</b>일 나왔어요${o.attCounts.지각 ? ` <small>(지각 ${o.attCounts.지각})</small>` : ''}<br>
+          ${absent ? `<b>${absent}</b>일 결석` : '결석 없어요 👍'}
+        </div>
+      </div>`
+    : '';
+
+  return `<div class="home-todo">${tiles}</div>${ring}`;
+}
+
+/** 접힌 칸 열고 그리로 데려가기 */
+function openReportSection_(id){
+  const sec = document.getElementById(id);
+  if(!sec) return;
+  sec.classList.add('open');
+  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/**
+ * 리포트 칸을 접어요. 제목(h4)만 남기고 나머지는 .rsec-body 로 감싸서 숨겨요.
+ * 그리느라 만든 HTML을 건드리지 않아서, 칸이 늘어나도 그대로 동작해요.
+ */
+function foldReportSections_(){
+  document.querySelectorAll('#reportView .report-section').forEach(sec => {
+    if(sec.dataset.folded) return;
+    const h = sec.querySelector(':scope > h4');
+    if(!h) return;                       // 제목 없는 칸(알림 버튼 등)은 그대로 둬요
+    sec.dataset.folded = '1';
+    const body = document.createElement('div');
+    body.className = 'rsec-body';
+    while(h.nextSibling) body.appendChild(h.nextSibling);
+    sec.appendChild(body);
+    sec.classList.add('rsec');
+    const arrow = document.createElement('span');
+    arrow.className = 'rsec-arrow';
+    arrow.textContent = '▾';
+    h.appendChild(arrow);
+    h.addEventListener('click', () => sec.classList.toggle('open'));
+  });
+}
+
 /** 학부모 화면 맨 위 — 아이마다 오늘 상태를 한눈에, 누르면 그 아이 자세히 */
 function familyCardsHtml_(activeId){
   if(portalRole !== 'parent' || siblingList.length < 2) return '';
@@ -944,10 +1035,14 @@ function renderReport(data, student){
         <div class="meta">${escapeHtml(student.grade)} · ${escapeHtml(student.school) || '학교 정보 없음'} · 조회일 ${todayStr}</div>
       </div>
 
+      ${homeTodayHtml_({ data, student, todayIso, visibleHomework, avgScore, attCounts, monthRecords })}
+
       <div class="report-section" style="text-align:center;">
         <button type="button" class="btn" id="studentPushBtn" onclick="enableStudentPushNotifications(${student.id})" style="max-width:280px; margin:0 auto;">🔔 알림 받기</button>
         <div class="msg-status" id="studentPushStatus" style="margin-top:6px;"></div>
       </div>
+
+      <div class="rsec-label">자세히 보기 — 눌러서 펼쳐요</div>
 
       <div class="report-section">
         <h4>📘 진도 현황</h4>
@@ -967,7 +1062,7 @@ function renderReport(data, student){
           </div>`}
       </div>
 
-      <div class="report-section">
+      <div class="report-section" id="dailyTestSection">
         <h4>✏️ 데일리 테스트${avgScore !== null ? ` · 평균 ${avgScore}점` : ''}${groupAvgScore !== null ? ` · ${escapeHtml(levelOf(student.grade))} 평균 ${groupAvgScore}점` : ''}</h4>
         ${studentTests.length === 0 ? `<div class="report-empty">기록된 데일리 테스트가 없어요.</div>` : buildScoreChartSVG(studentTests, groupAvgScore)}
         ${testReports.length ? `
@@ -1077,6 +1172,7 @@ function renderReport(data, student){
     <button type="button" class="btn ghost" onclick="location.reload()">🔒 로그아웃 (다른 학생 조회)</button>
   `;
 
+  foldReportSections_();   // 길게 펼쳐두지 않고, 제목만 보이게 접어요
   updateStudentPushButtonState(student);
 }
 
