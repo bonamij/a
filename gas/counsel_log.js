@@ -9,7 +9,10 @@
 
 const COUNSEL = {
   MODEL: 'gemini-flash-latest',   // 소리를 들어야 해서 lite 말고 일반 모델
-  MAX_AUDIO_B64: 12 * 1024 * 1024, // 약 9MB 녹음까지 (그 이상은 통화요약 붙여넣기를 권해요)
+  // 약 9MB 녹음까지. 이보다 키워도 소용없어요 — Gemini가 글 속에 끼워 보낸 소리는
+  // 요청 전체 20MB까지만 받습니다. 25분 녹음(20~30MB)은 애초에 이 길로 못 가요.
+  // 그래서 긴 상담은 폰의 요약·대본을 글로 붙여넣는 쪽으로 안내합니다. (2026-12-18)
+  MAX_AUDIO_B64: 12 * 1024 * 1024,
   OK_AUDIO: ['audio/mp3', 'audio/mpeg', 'audio/mp4', 'audio/m4a', 'audio/x-m4a',
              'audio/aac', 'audio/wav', 'audio/webm', 'audio/ogg', 'audio/amr', 'audio/3gpp']
 };
@@ -23,7 +26,12 @@ function counselPrompt_(opts) {
     '',
     '규칙:',
     '- 원장님이 나중에 다시 읽고 바로 쓸 수 있게, 짧고 사실 위주로 써줘.',
-    '- 들은 내용에만 근거해서 써. 없는 말을 지어내지 마. 안 나온 항목은 빈 배열로 둬.',
+    '- 준 내용에만 근거해서 써. 없는 말을 지어내지 마. 안 나온 항목은 빈 배열로 둬.',
+    opts.hasTranscript ? '- [대본]은 폰이 통화 소리를 받아쓴 글이야. 발음이 뭉개진 데는 엉뚱한 말로 적혀 있으니, 말이 안 되는 대목은 앞뒤 맥락을 보고 고쳐 읽어줘.' : '',
+    opts.hasTranscript ? '- 특히 학원에서 쓰는 말이 잘못 적혔으면 바로잡아줘: 연산북, 수력충전, 데일리 테스트, 단원 테스트, 총괄 테스트, 개념빈칸, 보강, 중간고사, 기말고사, 내신, 선행, 심화.' : '',
+    opts.hasTranscript ? '- 그래도 무슨 말인지 모르겠는 대목은 지어내지 말고 빼줘. 어림짐작으로 채우면 안 돼.' : '',
+    (opts.hasSummary && opts.hasTranscript) ? '- [요약]과 [대본]이 어긋나면 [대본]을 믿어. 대본이 말이 안 될 때만 [요약]을 따라줘.' : '',
+    (opts.hasSummary && opts.hasTranscript) ? '- 날짜·숫자·약속한 일은 [대본]에서 찾아줘. [요약]에는 빠져 있을 때가 많아.' : '',
     '- "parentSaid"는 학부모가 말한 것(요청·걱정·질문).',
     '- "toldThem"은 원장님이 안내하거나 설명한 것.',
     '- "promises"는 하기로 약속한 일. 각각 {"text":"할 일", "due":"YYYY-MM-DD 또는 빈 문자열"}.',
@@ -48,7 +56,9 @@ function counselLines_(v, max) {
 
 /** 관리자 앱에서 부르는 요청 — 상담일지 초안을 만들어 돌려줘요 (저장은 안 해요) */
 function adminCounselDraft_(body) {
-  const text = String(body.text || '').trim();
+  const summary = String(body.summary || '').trim();      // 폰 AI 통화 요약
+  const transcript = String(body.transcript || '').trim(); // 폰 텍스트 변환 대본
+  const text = String(body.text || '').trim();             // 예전 버전에서 오던 한 칸짜리 글
   const audio = body.audio || null;
   const parts = [];
 
@@ -58,14 +68,21 @@ function adminCounselDraft_(body) {
       throw storeError_('BAD_INPUT', '이 소리 형식은 읽지 못해요 (' + (mime || '알 수 없음') + '). m4a, mp3, wav로 올려주세요.');
     }
     if (String(audio.data).length > COUNSEL.MAX_AUDIO_B64) {
-      throw storeError_('TOO_BIG', '녹음이 너무 길어요. 15분 안쪽으로 잘라 올리시거나, 통화 요약 글을 붙여넣어 주세요.');
+      throw storeError_('TOO_BIG', '녹음이 너무 길어요(15분 넘음). 폰의 통화 요약과 텍스트 변환 대본을 붙여넣어 주세요 — 그게 더 정확하고 빨라요.');
     }
     parts.push({ inlineData: { mimeType: mime, data: String(audio.data) } });
-  } else if (!text) {
-    throw storeError_('BAD_INPUT', '녹음 파일을 올리거나 상담 내용을 적어주세요.');
+  } else if (!summary && !transcript && !text) {
+    throw storeError_('BAD_INPUT', '통화 요약이나 대본을 붙여넣어 주세요.');
   }
 
-  parts.push({ text: counselPrompt_({ studentName: body.studentName, hasAudio: !!(audio && audio.data) }) });
+  parts.push({ text: counselPrompt_({
+    studentName: body.studentName,
+    hasAudio: !!(audio && audio.data),
+    hasSummary: !!summary,
+    hasTranscript: !!transcript
+  }) });
+  if (summary) parts.push({ text: '\n[요약] — 폰이 통화를 듣고 짧게 줄인 글\n' + summary });
+  if (transcript) parts.push({ text: '\n[대본] — 폰이 통화를 받아쓴 글 (잘못 적힌 말이 섞여 있음)\n' + transcript });
   if (text) parts.push({ text: '\n[상담 내용]\n' + text });
 
   const payload = {
