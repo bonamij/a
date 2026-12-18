@@ -10,9 +10,15 @@ const GEMINI_API_KEY = PropertiesService.getScriptProperties().getProperty('GEMI
 // 이제 model 파라미터를 추가해서, 텍스트전용 작업은 'gemini-flash-lite-latest'라는 다른
 // 모델(무료 등급에서 분당/일일 요청 한도가 더 넉넉한 편)로 보내서 별도의 쿼터를 쓰게 했어요.
 // 사진분석(handleAnalyzeExam)은 기존처럼 model 인자를 안 넘기면 그대로 'gemini-flash-latest'를 써요.
-function callGeminiWithRetry(payload, maxAttempts, model) {
+// opts.budgetMs: 이 안에서만 재시도해요. 안 주면 예전처럼 시간을 안 봐요.
+// (상담일지처럼 한 번 요청이 오래 걸리는 기능은, 재시도하다 서버 6분 한계를
+//  넘겨버리면 아무 답도 못 받아요. 그래서 시간을 재면서 멈춥니다. 2026-12-18)
+function callGeminiWithRetry(payload, maxAttempts, model, opts) {
   maxAttempts = maxAttempts || 4;
   model = model || 'gemini-flash-latest';
+  opts = opts || {};
+  const budgetMs = opts.budgetMs || 0;
+  const startedAt = Date.now();
   let response;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -45,7 +51,10 @@ function callGeminiWithRetry(payload, maxAttempts, model) {
     }
 
     if ((code === 503 || code === 429) && attempt < maxAttempts) {
-      Utilities.sleep(attempt * 8000); // 429(쿼터 초과) 때 더 넉넉하게 기다리도록 늘림
+      const wait = attempt * 8000; // 429(쿼터 초과) 때 더 넉넉하게 기다리도록 늘림
+      // 기다렸다 또 보낼 시간이 없으면 지금 가진 응답으로 끝내요
+      if (budgetMs && (Date.now() - startedAt + wait) > budgetMs) return response;
+      Utilities.sleep(wait);
       continue;
     }
 

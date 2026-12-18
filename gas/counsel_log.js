@@ -9,6 +9,9 @@
 
 const COUNSEL = {
   MODEL: 'gemini-flash-latest',   // 소리를 들어야 해서 lite 말고 일반 모델
+  // 위 모델이 붐벼서 503을 뱉을 때 넘어갈 곳. 쿼터가 따로 잡혀 있어서 같이 막히지 않아요.
+  // 소리는 못 들으니, 글만 줬을 때만 씁니다. (2026-12-18)
+  FALLBACK_MODEL: 'gemini-flash-lite-latest',
   // 약 9MB 녹음까지. 이보다 키워도 소용없어요 — Gemini가 글 속에 끼워 보낸 소리는
   // 요청 전체 20MB까지만 받습니다. 25분 녹음(20~30MB)은 애초에 이 길로 못 가요.
   // 그래서 긴 상담은 폰의 요약·대본을 글로 붙여넣는 쪽으로 안내합니다. (2026-12-18)
@@ -90,11 +93,29 @@ function adminCounselDraft_(body) {
     generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }
   };
 
-  const raw = callGeminiWithRetry(payload, 2, COUNSEL.MODEL);
-  const code = (raw && typeof raw.getResponseCode === 'function') ? raw.getResponseCode() : 200;
+  const codeOf = function (r) {
+    return (r && typeof r.getResponseCode === 'function') ? r.getResponseCode() : 200;
+  };
+
+  // 1차: 제대로 된 모델로 네 번까지. (앱은 4분을 기다리니 150초 안에서만)
+  let raw = callGeminiWithRetry(payload, 4, COUNSEL.MODEL, { budgetMs: 150000 });
+  let code = codeOf(raw);
+
+  // 2차: 그래도 붐비면 다른 모델로. 소리는 못 들으니 글만 줬을 때만.
+  if (code === 503 && !(audio && audio.data)) {
+    const second = callGeminiWithRetry(payload, 2, COUNSEL.FALLBACK_MODEL, { budgetMs: 60000 });
+    if (codeOf(second) === 200) { raw = second; code = 200; }
+  }
+
   if (code !== 200) {
     if (typeof isGeminiDailyQuotaExhausted_ === 'function' && isGeminiDailyQuotaExhausted_(raw)) {
       throw storeError_('AI_BUSY', 'AI 하루 사용량을 다 썼어요. 내일 다시 해주세요.');
+    }
+    if (code === 503) {
+      throw storeError_('AI_BUSY', '구글 AI 서버가 지금 붐벼요. 1~2분 뒤에 ✨ 버튼을 다시 눌러주세요. (붙여넣은 글은 그대로 있어요)');
+    }
+    if (code === 429) {
+      throw storeError_('AI_BUSY', 'AI를 너무 빨리 여러 번 불렀어요. 잠시 뒤에 다시 눌러주세요.');
     }
     let msg = '';
     try { msg = raw.getContentText(); } catch (e) {}
