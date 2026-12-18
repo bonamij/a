@@ -110,7 +110,7 @@ function makeEnv(initialA1) {
     ScriptApp: {
       getProjectTriggers: () => triggers.map(h => ({ getHandlerFunction: () => h })),
       deleteTrigger: t => { const i = triggers.indexOf(t.getHandlerFunction()); if (i >= 0) triggers.splice(i, 1); },
-      newTrigger: h => { const chain = { timeBased: () => chain, everyDays: () => chain, atHour: () => chain, inTimezone: () => chain, create: () => { triggers.push(h); return {}; } }; return chain; }
+      newTrigger: h => { const chain = { timeBased: () => chain, everyDays: () => chain, everyMinutes: () => chain, atHour: () => chain, inTimezone: () => chain, create: () => { triggers.push(h); return {}; } }; return chain; }
     },
     UrlFetchApp: { fetch: (url, opts) => { fetches.push({ url, opts }); return { getResponseCode: () => 200, getContentText: () => '{}' }; }, getRequest: () => ({}) },
     OAuth2: { createService: () => { const s = { setTokenUrl: () => s, setPrivateKey: () => s, setIssuer: () => s, setPropertyStore: () => s, setScope: () => s, hasAccess: () => true, getAccessToken: () => 'tok', getLastError: () => '' }; return s; } }

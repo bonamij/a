@@ -725,6 +725,7 @@
     <div class="sidebar-section-label">학습</div>
     <div class="sidebar-item" data-tab="progress" onclick="switchTab('progress')"><span class="si">📘</span>진도 관리</div>
     <div class="sidebar-item" data-tab="daily" onclick="switchTab('daily')"><span class="si">✏️</span>데일리 테스트</div>
+    <div class="sidebar-item" data-tab="essay" onclick="switchTab('essay')"><span class="si">✍️</span>서술형 첨삭<span class="es-badge" id="esSideBadge" hidden></span></div>
     <div class="sidebar-item" data-tab="conceptbank" onclick="switchTab('conceptbank')"><span class="si">🧩</span>개념빈칸 테스트</div>
     <div class="sidebar-item" data-tab="mistakes" onclick="switchTab('mistakes')"><span class="si">📌</span>오답노트</div>
     <div class="sidebar-item" data-tab="report" onclick="switchTab('report')"><span class="si">📄</span>학생 리포트</div>
@@ -812,6 +813,10 @@
         </table>
       </div>
 
+      <div class="card dash-clickable" id="dashEssayCard" style="display:none;" onclick="switchTab('essay')">
+        <h3 style="font-size:14px; margin:0 0 6px; display:flex; align-items:center; gap:5px;">✍️ 공개를 기다리는 서술형 첨삭</h3>
+        <div id="dashEssayText" style="font-size:13px; line-height:1.7;"></div>
+      </div>
       <div class="card" id="dashCounselCard" style="display:none;">
         <h3 style="font-size:14px; margin:0 0 10px; display:flex; align-items:center; gap:5px;">📞 아직 안 지킨 상담 약속</h3>
         <ul id="dashCounselList" style="margin:0; padding-left:18px; font-size:13px; line-height:1.9;"></ul>
@@ -1617,6 +1622,53 @@
       </div>
     </section>
 
+    <section class="panel" id="panel-essay">
+      <style>
+        .es-badge{ margin-left:auto; background:#E0546B; color:#fff; font-size:11px; font-weight:800; border-radius:10px; padding:1px 7px; }
+        .es-help{ font-size:13px; line-height:1.7; background:#FFF7EC; border:1px solid #F3D9B5; border-radius:10px; padding:10px 12px; margin:0 0 12px; }
+        .es-bar{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px; font-size:13px; }
+        .es-item{ border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:10px; background:#fff; }
+        .es-item.draft{ border-color:#F0B35A; background:#FFFBF3; }
+        .es-top{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+        .es-name{ font-weight:800; font-size:15px; }
+        .es-score{ font-weight:800; font-size:16px; color:var(--brand-dark); margin-left:auto; }
+        .es-tag{ font-size:11px; font-weight:800; border-radius:8px; padding:2px 8px; }
+        .es-tag.draft{ background:#FDE7C4; color:#8A5A00; }
+        .es-tag.pub{ background:#D7F0E8; color:#1F6E5E; }
+        .es-meta{ font-size:12.5px; color:var(--ink-soft, #666); margin-top:4px; line-height:1.6; }
+        .es-items{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+        .es-items span{ font-size:12px; border-radius:7px; padding:2px 8px; background:#F1F1F1; }
+        .es-items span.ok{ background:#E3F4EC; } .es-items span.ng{ background:#FBE5E5; }
+        .es-btns{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+        .es-viewer{ position:fixed; inset:0; background:rgba(20,20,20,.82); z-index:9999; display:flex; flex-direction:column; }
+        .es-viewer[hidden]{ display:none; }
+        .es-vbar{ display:flex; gap:8px; align-items:center; padding:10px 12px; background:#222; color:#fff; font-size:14px; }
+        .es-vbar b{ margin-right:auto; }
+        .es-vpages{ overflow:auto; padding:12px; text-align:center; flex:1; }
+        .es-vpages img{ display:block; max-width:min(900px, 100%); margin:0 auto 12px; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.4); }
+        .es-vpages .es-wait{ color:#fff; padding:30px; }
+      </style>
+      <div class="card">
+        <div class="panel-head">
+          <h3>✍️ 서술형 첨삭 리포트</h3>
+          <div class="ph-actions"><button type="button" class="btn small ghost" onclick="essayCheckInbox_()">📥 지금 받아오기</button></div>
+        </div>
+        <div class="es-help">채팅창(Claude)에 학생 답안 사진을 올리면, 첨삭한 리포트가 <b>10분 안에 자동으로</b> 여기로 들어와요.<br>
+          처음엔 <b>초안</b>이에요. 열어보고 <b>공개</b>를 누르면 학생·학부모 앱에 보이고 알림이 가요. 🖨️ 를 누르면 인쇄용 PDF가 열려요.</div>
+        <div class="es-bar">
+          <label>학생 <select id="esStudent" onchange="renderEssay_()"></select></label>
+          <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="esAuto" onchange="essaySetAuto_(this.checked)"> 다음 리포트부터 <b>바로 공개</b></label>
+        </div>
+        <div id="esList"></div>
+      </div>
+      <div class="es-viewer" id="esViewer" hidden>
+        <div class="es-vbar"><b id="esVTitle"></b>
+          <button type="button" class="btn small" id="esVPrint">🖨️ 인쇄</button>
+          <button type="button" class="btn small ghost" style="color:#fff;" onclick="closeEssayViewer_()">✕ 닫기</button></div>
+        <div class="es-vpages" id="esVPages"></div>
+      </div>
+    </section>
+
     <section class="panel" id="panel-mistakes">
       <div class="card">
         <div class="card-head">
@@ -2135,7 +2187,7 @@ let studentBehaviorNotes = {}; // { studentId: { focus, participation, hwSpeed, 
 
 const TAB_TITLES = {
   home:'홈', dashboard:'대시보드', students:'학생 명단', progress:'진도 관리', attendance:'출결 관리', daily:'데일리 테스트',
-  homework:'숙제 체크리스트', counsel:'상담일지', conceptbank:'개념빈칸 테스트', mistakes:'오답노트', report:'학생 리포트', airp:'AI 학습 리포트', middle:'중등부 정보', backup:'데이터 관리'
+  homework:'숙제 체크리스트', counsel:'상담일지', essay:'서술형 첨삭', conceptbank:'개념빈칸 테스트', mistakes:'오답노트', report:'학생 리포트', airp:'AI 학습 리포트', middle:'중등부 정보', backup:'데이터 관리'
 };
 
 function escapeHtml(str){
@@ -2161,6 +2213,7 @@ function switchTab(tab){
   if(tab === 'dashboard') renderDashboard();
   if(tab === 'homework' && storeReady) syncNow();
   if(tab === 'counsel') renderCounsel();
+  if(tab === 'essay') renderEssay_();
   if(window.innerWidth <= 760) closeSidebar();
 }
 
@@ -2209,6 +2262,7 @@ function sidebarSearch(q){
 // 일정 데이터
 let scheduleItems = [];
 let counselLogs = [];        // 📞 상담일지 (2026-12-18)
+let essayReports = [];       // ✍️ 서술형 첨삭 리포트 (2026-12-18) — 서버 수신함 트리거가 넣어요
 let nextCounselId = 1;
 let nextScheduleId = 1;
 
@@ -3001,6 +3055,8 @@ function renderWeeklyReport_(){
     .sort((a,b) => String(a.date).localeCompare(String(b.date)));
   const tests = dailyTests.filter(t => t.studentId === student.id && wrepInRange_(t.date, r))
     .sort((a,b) => String(a.date).localeCompare(String(b.date)));
+  const essays = essayReports.filter(e => String(e.studentId) === String(student.id) && wrepInRange_(e.date, r))
+    .sort((a,b) => String(a.date).localeCompare(String(b.date)));
   const hws = wrepHomework_(student, r);
 
   const present = atts.filter(a => a.status !== '결석');
@@ -3150,6 +3206,18 @@ function renderWeeklyReport_(){
         (badList.length ? '<ul>' + badList.map(b => '<li>' + escapeHtml(b) + '</li>').join('') + '</ul>'
                         : '<div class="wr-empty">아직 분석된 약한 유형이 없어요.</div>') + '</div>' +
     '</div></div>' +
+
+  (essays.length ? '<div class="wr-sec"><h4><i>✍</i>서술형 첨삭</h4>' +
+    essays.map(e => {
+      const dt = wrepParse_(e.date);
+      return '<div class="wr-row">' +
+        '<div class="d"><b>' + (dt.getMonth()+1) + '/' + dt.getDate() + '(' + WREP_DOW[dt.getDay()] + ')</b><span>서술형</span></div>' +
+        '<div class="c">' + escapeHtml(e.title || '서술형 TEST') +
+          (e.focus ? '<small>이번 주 한 가지: ' + escapeHtml(e.focus) + '</small>' : '') + '</div>' +
+        '<div class="m"><b>' + e.score + ' / ' + e.total + '</b><span>점수</span></div>' +
+        '<div class="m"><b>' + (e.items || []).filter(x => x.score === x.pts).length + ' / ' + (e.items || []).length + '</b><span>만점 문항</span></div>' +
+      '</div>';
+    }).join('') + '</div>' : '') +
 
   '<div class="wr-sec"><h4><i>5</i>선생님 한마디</h4>' +
     '<div class="wr-comment"><textarea placeholder="이번 ' + (r.monthly ? '달' : '주') + ' 아이에 대해 학부모님께 전하고 싶은 말을 적어주세요." ' +
@@ -7390,6 +7458,176 @@ function openCounselPromises_(){
   return out.sort((a, b) => String(a.p.due || '9999').localeCompare(String(b.p.due || '9999')));
 }
 
+/* =========================================================
+   ✍️ 서술형 첨삭 리포트 (2026-12-18)
+   - 리포트 파일(PDF·쪽 그림)은 원장님 구글 드라이브에만 있어요. 링크 공유 없이
+     서버가 비밀번호 확인 뒤 꺼내 보내줘요 (adminEssayFile).
+========================================================= */
+const essayFileCache_ = {};   // 'id|page' → dataURL / blob URL
+
+function essayStudentName_(e){
+  const s = students.find(x => String(x.id) === String(e.studentId)) || withdrawnStudents.find(x => String(x.id) === String(e.studentId));
+  return s ? s.name : (e.studentName || '?');
+}
+
+// 버튼 onclick 안에 넣을 id (따옴표가 속성을 깨지 않게 숫자·글자만)
+function esId_(e){ return "'" + String(e.id).replace(/[^\w-]/g, '') + "'"; }
+
+function renderEssay_(){
+  const list = document.getElementById('esList');
+  const sel = document.getElementById('esStudent');
+  const badge = document.getElementById('esSideBadge');
+  const drafts = essayReports.filter(e => e.status !== 'published').length;
+  if(badge){ badge.hidden = !drafts; badge.textContent = drafts; }
+  if(!list || !sel) return;
+  const keep = sel.value;
+  const ids = [...new Set(essayReports.map(e => String(e.studentId)))];
+  sel.innerHTML = '<option value="">전체 (' + essayReports.length + '건)</option>' +
+    ids.map(id => {
+      const e = essayReports.find(x => String(x.studentId) === id);
+      return '<option value="' + id + '">' + escapeHtml(essayStudentName_(e)) + '</option>';
+    }).join('');
+  if(ids.includes(keep)) sel.value = keep;
+  const auto = document.getElementById('esAuto');
+  if(auto) auto.checked = !!(appSettings && appSettings.essayAutoPublish === true);
+
+  const rows = essayReports.filter(e => !sel.value || String(e.studentId) === sel.value)
+    .slice().sort((a,b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  if(!rows.length){
+    list.innerHTML = '<div class="wr-empty" style="padding:18px; text-align:center; color:#888;">아직 들어온 첨삭 리포트가 없어요.</div>';
+    return;
+  }
+  list.innerHTML = rows.map(e => {
+    const pub = e.status === 'published';
+    const items = (e.items || []).map(x =>
+      '<span class="' + (x.score === x.pts ? 'ok' : 'ng') + '">' + x.no + '번 ' + x.score + '/' + x.pts + '</span>').join('');
+    return '<div class="es-item ' + (pub ? '' : 'draft') + '">' +
+      '<div class="es-top"><span class="es-name">' + escapeHtml(essayStudentName_(e)) + '</span>' +
+        '<span class="es-tag ' + (pub ? 'pub' : 'draft') + '">' + (pub ? '공개됨' : '초안 · 학부모 안 보임') + '</span>' +
+        '<span class="es-score">' + e.score + ' / ' + e.total + '점</span></div>' +
+      '<div class="es-meta">' + escapeHtml(e.date) + ' · ' + escapeHtml(e.title || '서술형 TEST') +
+        (e.range ? ' · ' + escapeHtml(e.range) : '') +
+        (e.focus ? '<br>이번 주 한 가지: ' + escapeHtml(e.focus) : '') + '</div>' +
+      (items ? '<div class="es-items">' + items + '</div>' : '') +
+      '<div class="es-btns">' +
+        '<button type="button" class="btn small" onclick="openEssayViewer_(' + esId_(e) + ')">👀 보기</button>' +
+        '<button type="button" class="btn small ghost" onclick="printEssay_(' + esId_(e) + ')">🖨️ 인쇄(PDF)</button>' +
+        (pub
+          ? '<button type="button" class="btn small ghost" onclick="essayPublish_(' + esId_(e) + ', false)">🙈 다시 숨기기</button>'
+          : '<button type="button" class="btn small" style="background:#2E9E8F;" onclick="essayPublish_(' + esId_(e) + ', true)">📣 공개 + 알림</button>') +
+      '</div></div>';
+  }).join('');
+}
+
+function renderEssayDashCard_(){
+  const card = document.getElementById('dashEssayCard');
+  const box = document.getElementById('dashEssayText');
+  if(!card || !box) return;
+  const drafts = essayReports.filter(e => e.status !== 'published');
+  card.style.display = drafts.length ? '' : 'none';
+  box.innerHTML = drafts.slice(0, 5).map(e =>
+    escapeHtml(essayStudentName_(e)) + ' · ' + escapeHtml(e.date) + ' · <b>' + e.score + '/' + e.total + '점</b>').join('<br>') +
+    (drafts.length > 5 ? '<br>… 외 ' + (drafts.length - 5) + '건' : '') +
+    '<div style="font-size:12px; color:#888; margin-top:4px;">눌러서 확인하고 공개해주세요.</div>';
+}
+
+async function essayFile_(id, page){
+  const key = id + '|' + page;
+  if(essayFileCache_[key]) return essayFileCache_[key];
+  const res = await apiCall_('adminEssayFile', { reportId: id, page }, 90000);
+  const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: res.mime }));
+  essayFileCache_[key] = { url, pages: res.pages };
+  return essayFileCache_[key];
+}
+
+async function openEssayViewer_(id){
+  const e = essayReports.find(x => String(x.id) === String(id));
+  if(!e) return;
+  const v = document.getElementById('esViewer');
+  // 패널 안에 두면 화면 전체를 못 덮어서, 처음 열 때 body 바로 아래로 옮겨요
+  if(v.parentElement !== document.body) document.body.appendChild(v);
+  const box = document.getElementById('esVPages');
+  document.getElementById('esVTitle').textContent = essayStudentName_(e) + ' · ' + e.date + ' · ' + e.score + '/' + e.total + '점';
+  document.getElementById('esVPrint').onclick = () => printEssay_(id);
+  box.innerHTML = '<div class="es-wait">불러오는 중…</div>';
+  v.hidden = false;
+  try {
+    const first = await essayFile_(id, 0);
+    const n = first.pages || 1;
+    box.innerHTML = '';
+    for(let i = 0; i < n; i++){
+      if(v.hidden) return;
+      const f = i === 0 ? first : await essayFile_(id, i);
+      const img = document.createElement('img');
+      img.src = f.url; img.alt = (i + 1) + '쪽';
+      box.appendChild(img);
+    }
+  } catch(err){
+    box.innerHTML = '<div class="es-wait">리포트를 불러오지 못했어요: ' + escapeHtml(err.message) + '</div>';
+  }
+}
+
+function closeEssayViewer_(){ document.getElementById('esViewer').hidden = true; }
+
+async function printEssay_(id){
+  // 팝업 차단을 피하려고 창부터 열어두고, PDF가 오면 채워요
+  const w = window.open('', '_blank');
+  if(w) w.document.write('<p style="font-family:sans-serif;padding:20px;">PDF 불러오는 중…</p>');
+  try {
+    const f = await essayFile_(id, 'pdf');
+    if(w) w.location.href = f.url;
+    else location.href = f.url;
+  } catch(err){
+    if(w) w.close();
+    alert('PDF를 불러오지 못했어요: ' + err.message);
+  }
+}
+
+async function essayPublish_(id, publish){
+  if(publish && !confirm('공개하면 학생·학부모 앱에 보이고 알림이 가요. 공개할까요?')) return;
+  try {
+    const res = await apiCall_('adminEssayPublish', { reportId: id, publish });
+    const e = essayReports.find(x => String(x.id) === String(id));
+    if(e){
+      e.status = res.status;
+      // 서버가 바꾼 내용이라, 내 기기에서 바꾼 걸로 오해해 다시 보내지 않게 맞춰둬요
+      toStorageItems_().forEach((it, key) => { if(it.c === 'essayReports' && it.id === String(id)) lastSynced.set(key, it.json); });
+    }
+    showToast(publish ? (res.notified ? '📣 공개하고 알림을 보냈어요.' : '공개했어요.') : '다시 숨겼어요.', 'ok');
+    syncNow();
+  } catch(err){
+    alert('바꾸지 못했어요: ' + err.message);
+  }
+  renderEssay_();
+  renderEssayDashCard_();
+}
+
+async function essaySetAuto_(on){
+  try {
+    await apiCall_('adminEssayAutoPublish', { on });
+    appSettings = Object.assign({}, appSettings, { essayAutoPublish: on });
+    showToast(on ? '다음 리포트부터 바로 공개돼요.' : '다음 리포트부터 초안으로 받아요.', 'ok');
+  } catch(err){
+    alert('설정을 바꾸지 못했어요: ' + err.message);
+    renderEssay_();
+  }
+}
+
+async function essayCheckInbox_(){
+  try {
+    const r = await apiCall_('adminEssayCheckInbox', {}, 120000);
+    const msg = r.added ? '📥 새 리포트 ' + r.added + '건을 받았어요.'
+      : r.waiting ? '파일이 아직 올라오는 중이에요. 잠시 후 다시 눌러주세요.'
+      : '새로 들어온 리포트가 없어요.';
+    showToast(msg, 'ok');
+    if(r.errors && r.errors.length) alert('확인이 필요한 파일이 있어요:\n' + r.errors.join('\n'));
+    await syncNow();
+  } catch(err){
+    alert('받아오지 못했어요: ' + err.message);
+  }
+}
+
 function renderCounselPromiseCard_(){
   const box = document.getElementById('dashCounselList');
   const card = document.getElementById('dashCounselCard');
@@ -7416,6 +7654,7 @@ function renderDashboard(){
 
   renderLoginBlockedCard_();
   renderCounselPromiseCard_();
+  renderEssayDashCard_();
 
   // === 새 6개 stat 카드 ===
   const s1 = document.getElementById('dashStat1');
@@ -7765,7 +8004,7 @@ function collectAllData(){
     examAnalysis, nextExamId,
     parentMessages,
     scheduleItems, nextScheduleId,
-    counselLogs, nextCounselId,
+    counselLogs, nextCounselId, essayReports,
     aiLearningReports, nextAiReportId, studentBehaviorNotes,
     smsLogs
   };
@@ -7810,6 +8049,7 @@ function applyAllData(data){
   nextExamId = data.nextExamId || maxId(examAnalysis);
   parentMessages = data.parentMessages || [];
   counselLogs = data.counselLogs || [];
+  essayReports = data.essayReports || [];
   nextCounselId = data.nextCounselId || maxId(counselLogs);
   scheduleItems = data.scheduleItems || [];
   nextScheduleId = data.nextScheduleId || (scheduleItems.length ? Math.max(...scheduleItems.map(s => s.id || 0)) + 1 : 1);
@@ -7978,7 +8218,7 @@ const SYNC_ARRAYS = [
   'conceptBankItems', 'conceptDraftItems', 'conceptTestRecords',
   'dailyTests', 'homeworkAssignments', 'answerKeys', 'homeworkRecords', 'mistakeRecords',
   'schoolInfos', 'examAnalysis', 'parentMessages', 'scheduleItems', 'aiLearningReports', 'smsLogs',
-  'counselLogs'
+  'counselLogs', 'essayReports'
 ];
 const SYNC_MAPS = ['teacherComments', 'conceptDailyCounts', 'conceptActiveDays', 'conceptEnabledUnits', 'studentBehaviorNotes'];
 const SYNC_SET_FIELDS = { homeworkAssignments: ['doneBy'], generalMakeups: ['doneBy'], students: ['pushTokens'] };
@@ -8088,7 +8328,7 @@ function toStorageItems_(){
       .concat(withdrawnStudents.map(s => Object.assign({}, s, { withdrawDate: s.withdrawDate || 'unknown' }))),
     progressLogs, attendanceRecords, generalMakeups, conceptBankItems, conceptDraftItems, conceptTestRecords,
     dailyTests, homeworkAssignments, answerKeys, homeworkRecords, mistakeRecords, schoolInfos, examAnalysis,
-    parentMessages, scheduleItems, aiLearningReports, smsLogs, counselLogs
+    parentMessages, scheduleItems, aiLearningReports, smsLogs, counselLogs, essayReports
   };
   SYNC_ARRAYS.forEach(c => (arrays[c] || []).forEach(item => {
     if(!item || item.id === undefined || item.id === null) return;
@@ -8137,6 +8377,8 @@ function writeStorageItems_(items){
   scheduleItems = arrays.scheduleItems;
   aiLearningReports = arrays.aiLearningReports;
   smsLogs = arrays.smsLogs;
+  counselLogs = arrays.counselLogs;
+  essayReports = arrays.essayReports;
   teacherComments = maps.teacherComments;
   conceptDailyCounts = maps.conceptDailyCounts;
   conceptActiveDays = maps.conceptActiveDays;
@@ -8832,6 +9074,7 @@ function renderAll_(){
   renderSchoolInfoList();
   renderExamList();
   renderExamWeakSummary();
+  renderEssay_();
 }
 init();
 

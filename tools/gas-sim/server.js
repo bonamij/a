@@ -126,6 +126,29 @@ env.props.ADMIN_KEY_PLAIN = TEST_ADMIN_KEY;
 env.run('hashAdminKey()');
 console.log(env.logs.filter(l => /✅|⚠️|❌/.test(l)).join('\n'));
 
+// ✍️ 가짜 서술형 첨삭 묶음 하나 (가학생) — 수신함에 넣고 트리거를 한 번 돌려요 (초안으로 들어와요)
+(function seedEssay() {
+  const zlib = require('zlib');
+  function crc32(buf) { let c, crc = 0xffffffff; for (let n = 0; n < buf.length; n++) { c = (crc ^ buf[n]) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; } return (crc ^ 0xffffffff) >>> 0; }
+  function chunk(type, data) { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td)); return Buffer.concat([len, td, crc]); }
+  function png(w, h, rgb, band) {
+    const raw = Buffer.alloc((w * 3 + 1) * h);
+    for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; const inBand = y > 40 && y < 120; const c = inBand ? band : (y % 60 < 2 ? [210, 210, 210] : rgb); raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2]; } }
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  }
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 595 842]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
+  const b = daysAgo(1) + '_가학생';
+  const inbox = env.run("essayFolder_('inbox')");
+  inbox.createFile(b + '.pdf', pdf);
+  inbox.createFile(b + '_p1.png', png(600, 850, [255, 255, 255], [242, 112, 28]));
+  inbox.createFile(b + '_p2.png', png(600, 850, [255, 255, 255], [46, 158, 143]));
+  inbox.createFile(b + '.json', JSON.stringify({ kind: 'aim-essay-report', v: 1, student: '가학생', date: daysAgo(1), setId: 'set-test', title: '중2 서술형 TEST', range: '삼각형의 성질', score: 9, total: 13,
+    items: [{ no: 1, score: 6, pts: 6, correct: true, summary: '테스트 요약 1' }, { no: 2, score: 3, pts: 7, correct: false, summary: '테스트 요약 2' }],
+    focus: '조건을 한 문장으로 쓰는 연습', pdf: b + '.pdf', pages: [b + '_p1.png', b + '_p2.png'] }));
+  console.log('서술형 가짜 묶음:', JSON.stringify(env.run('processEssayInbox_()')));
+})();
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 http.createServer((req, res) => {

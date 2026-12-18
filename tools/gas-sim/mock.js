@@ -70,14 +70,27 @@ function makeEnv(initialA1) {
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = new Sheet(n)), getName: () => 'TEST' };
   if (initialA1 !== undefined) { ss.insertSheet('Data').set(1, 1, initialA1); }
 
+  const fileById = {};
+  let fileSeq = 0;
   function makeFolder(name) {
     const files = [];
-    return {
+    const folder = {
       name, files,
-      createFile(fname, content) { const f = { fname, content: String(content), created: new Date(), trashed: false, getName() { return this.fname; }, getDateCreated() { return this.created; }, getSize() { return this.content.length; }, setTrashed(t) { this.trashed = t; }, getBlob() { const c = this.content; return { getDataAsString: () => c }; } }; files.push(f); return f; },
+      // content: 문자열 또는 Buffer (PDF·그림 같은 바이너리)
+      createFile(fname, content) {
+        const f = {
+          fname, content: Buffer.isBuffer(content) ? content : String(content), created: new Date(), trashed: false, id: 'file' + (++fileSeq), parent: folder,
+          getId() { return this.id; }, getName() { return this.fname; }, setName(n) { this.fname = n; return this; },
+          getDateCreated() { return this.created; }, getSize() { return this.content.length; }, setTrashed(t) { this.trashed = t; },
+          moveTo(dest) { const i = this.parent.files.indexOf(this); if (i >= 0) this.parent.files.splice(i, 1); dest.files.push(this); this.parent = dest; return this; },
+          getBlob() { const c = this.content; return { getDataAsString: () => c.toString('utf8'), getBytes: () => signed(Buffer.isBuffer(c) ? c : Buffer.from(c, 'utf8')) }; }
+        };
+        files.push(f); fileById[f.id] = f; return f;
+      },
       getFiles() { return iter(files.filter(f => !f.trashed)); },
       getFilesByName(n) { return iter(files.filter(f => !f.trashed && f.fname === n)); }
     };
+    return folder;
   }
 
   const ctx = {
@@ -90,6 +103,7 @@ function makeEnv(initialA1) {
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, text) => signed(crypto.createHash('sha256').update(toBuf(text)).digest()),
       computeHmacSha256Signature: (value, key) => signed(crypto.createHmac('sha256', toBuf(key)).update(toBuf(value)).digest()),
+      base64Encode: v => toBuf(v).toString('base64'),
       base64EncodeWebSafe: v => toBuf(v).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
       base64DecodeWebSafe: s => signed(Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
       newBlob: v => ({ getBytes: () => signed(toBuf(v)), getDataAsString: () => toBuf(v).toString('utf8') }),
@@ -103,6 +117,7 @@ function makeEnv(initialA1) {
     DriveApp: {
       getFoldersByName: n => iter(folders[n] ? [folders[n]] : []),
       createFolder: n => (folders[n] = makeFolder(n)),
+      getFileById: id => { const f = fileById[id]; if (!f || f.trashed) throw new Error('No item with the given ID could be found'); return f; },
       getRootFolder: () => ({})
     },
     MailApp: { sendEmail: (to, s, b) => mails.push({ to, s, b }), getRemainingDailyQuota: () => 100 },
@@ -110,7 +125,7 @@ function makeEnv(initialA1) {
     ScriptApp: {
       getProjectTriggers: () => triggers.map(h => ({ getHandlerFunction: () => h })),
       deleteTrigger: t => { const i = triggers.indexOf(t.getHandlerFunction()); if (i >= 0) triggers.splice(i, 1); },
-      newTrigger: h => { const chain = { timeBased: () => chain, everyDays: () => chain, atHour: () => chain, inTimezone: () => chain, create: () => { triggers.push(h); return {}; } }; return chain; }
+      newTrigger: h => { const chain = { timeBased: () => chain, everyDays: () => chain, everyMinutes: () => chain, atHour: () => chain, inTimezone: () => chain, create: () => { triggers.push(h); return {}; } }; return chain; }
     },
     UrlFetchApp: { fetch: (url, opts) => { fetches.push({ url, opts }); return { getResponseCode: () => 200, getContentText: () => '{}' }; }, getRequest: () => ({}) },
     OAuth2: { createService: () => { const s = { setTokenUrl: () => s, setPrivateKey: () => s, setIssuer: () => s, setPropertyStore: () => s, setScope: () => s, hasAccess: () => true, getAccessToken: () => 'tok', getLastError: () => '' }; return s; } }

@@ -30,7 +30,7 @@ const ARRAY_COLLECTIONS = [
   'conceptBankItems', 'conceptDraftItems', 'conceptTestRecords',
   'dailyTests', 'homeworkAssignments', 'answerKeys', 'homeworkRecords', 'mistakeRecords',
   'schoolInfos', 'examAnalysis', 'parentMessages', 'scheduleItems', 'aiLearningReports', 'smsLogs',
-  'counselLogs'
+  'counselLogs', 'essayReports'
 ];
 // 키-값 맵 컬렉션 — id = 키 (예: teacherComments의 학생 id)
 const MAP_COLLECTIONS = [

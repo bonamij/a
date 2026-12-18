@@ -466,6 +466,9 @@ function installTriggers() {
     ScriptApp.newTrigger('sendAttendanceReminders').timeBased().everyDays(1).atHour(hour).inTimezone(BACKUP_CONFIG.TIMEZONE).create();
   });
   Logger.log('✅ 원장님 출석체크 알림: 오후 4·5·6·7·8시 (기존 ' + removedAtt + '개 교체)');
+
+  // 서술형 첨삭 리포트 수신함: 10분마다 (essay_reports.js)
+  installEssayTrigger_();
 }
 
 /** 새로 필요한 권한을 한 번 승인받기 위한 함수 (배포 전에 편집기에서 실행) */

@@ -92,7 +92,13 @@ const V2_ACTIONS = {
   parentSendMessage: { fn: function (b) { return parentSendMessage_(b); } },
   parentRegisterPushToken: { fn: function (b) { return parentRegisterPushToken_(b); } },
   parentExplainWrong: { fn: function (b) { return parentExplainWrong_(b); } },
-  adminCounselDraft: { admin: true, fn: function (b) { return adminCounselDraft_(b); } }
+  adminCounselDraft: { admin: true, fn: function (b) { return adminCounselDraft_(b); } },
+  // ✍️ 서술형 첨삭 리포트 (essay_reports.js)
+  adminEssayFile: { admin: true, fn: function (b) { return adminEssayFile_(b); } },
+  adminEssayPublish: { admin: true, fn: function (b) { return adminEssayPublish_(b); } },
+  adminEssayAutoPublish: { admin: true, fn: function (b) { return adminEssayAutoPublish_(b); } },
+  adminEssayCheckInbox: { admin: true, fn: function () { ensureEssayTrigger_(); return Object.assign({ ok: true }, processEssayInbox_()); } },
+  parentEssayFile: { fn: function (b) { return parentEssayFile_(b); } }
 };
 
 function handleV2_(body) {
@@ -109,6 +115,7 @@ function handleV2_(body) {
 }
 
 function adminLoad_() {
+  ensureEssayTrigger_(); // ✍️ 서술형 수신함 10분 확인 (없을 때만 만들어요)
   const snap = snapshot_();
   return { ok: true, rev: snap.rev, purgedRev: snap.purgedRev, data: assembleLegacy_(snap) };
 }

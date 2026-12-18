@@ -91,6 +91,7 @@ function buildParentData_(snap, student) {
       }),
     schoolInfos: a.schoolInfos.filter(function (si) { return student.school && si.school === student.school; }),
     teacherComments: pickKey_(m.teacherComments, sid),
+    essayReports: essayReportsForParent_(a.essayReports, sid),
     aiLearningReports: mine(a.aiLearningReports).map(function (r) {
       const copy = Object.assign({}, r);
       if (copy.report) {

@@ -137,7 +137,28 @@
   .report-list li{background:var(--cream-alt); border-radius:8px; padding:9px 13px; font-size:13px; font-family:'Noto Sans KR',sans-serif; font-weight:500;}
   .report-list li.strong-item{background:var(--brand-soft); color:var(--brand-dark);}
   .report-list li.grow-item{background:var(--gold-soft); color:var(--gold);}
-  .report-empty{color:var(--ink-soft); font-size:13px; font-family:'Noto Sans KR',sans-serif; font-weight:500;}
+  .es-card{border:1px solid var(--line, #e6e0d6); border-radius:12px; padding:12px 14px; margin-bottom:10px; background:#fff;}
+.es-card.new{border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-soft, #fde6d4);}
+.es-row{display:flex; align-items:baseline; gap:8px; font-family:'Noto Sans KR',sans-serif;}
+.es-row b{font-size:14.5px;}
+.es-sc{margin-left:auto; font-size:20px; font-weight:800; color:var(--brand);}
+.es-sc small{font-size:12px; color:var(--ink-soft); font-weight:700;}
+.es-date{font-size:12px; color:var(--ink-soft); margin-top:2px; font-family:'Noto Sans KR',sans-serif;}
+.es-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;}
+.es-chip{font-size:12px; border-radius:7px; padding:2px 8px; background:#eee; font-family:'Noto Sans KR',sans-serif; font-weight:600;}
+.es-chip.ok{background:#E3F4EC; color:#1F6E5E;} .es-chip.ng{background:#FBE5E5; color:#A3323A;}
+.es-focus{margin-top:8px; font-size:13px; background:var(--cream-alt, #f7f2ea); border-radius:8px; padding:7px 10px; font-family:'Noto Sans KR',sans-serif; line-height:1.55;}
+.es-btns{display:flex; gap:8px; margin-top:10px;}
+.es-btn{flex:1; border:0; border-radius:9px; padding:10px; font-size:13.5px; font-weight:700; background:var(--brand); color:#fff; font-family:'Noto Sans KR',sans-serif; cursor:pointer;}
+.es-btn.ghost{background:#fff; color:var(--ink); border:1px solid var(--line, #ddd);}
+.es-viewer{position:fixed; inset:0; z-index:9999; background:rgba(20,20,20,.88); display:none; flex-direction:column;}
+.es-viewer.on{display:flex;}
+.es-vbar{display:flex; align-items:center; gap:8px; padding:10px 12px; color:#fff; font-family:'Noto Sans KR',sans-serif;}
+.es-vbar b{margin-right:auto;} .es-vbar .es-btn{flex:0 0 auto; padding:7px 12px;}
+.es-vpages{flex:1; overflow:auto; padding:0 8px 16px; -webkit-overflow-scrolling:touch;}
+.es-vpages img{display:block; width:100%; max-width:820px; margin:0 auto 10px; background:#fff;}
+.es-wait{color:#fff; text-align:center; padding:40px 10px; font-family:'Noto Sans KR',sans-serif; line-height:1.7;}
+.report-empty{color:var(--ink-soft); font-size:13px; font-family:'Noto Sans KR',sans-serif; font-weight:500;}
   .comment-box{
     border:1px dashed var(--line); border-radius:8px; padding:14px 16px; min-height:60px;
     font-family:'Gowun Dodum','Noto Sans KR',sans-serif; font-size:14px; background:var(--cream); color:var(--ink);
@@ -660,7 +681,7 @@ let portalTab = 'home';   // 다시 그려도 보던 탭 그대로
 const PORTAL_TABS = [
   { key:'home',  ico:'🏠', txt:'홈',    ids:['homeTodayBox', 'pushBox'] },
   { key:'todo',  ico:'✅', txt:'할 일',  ids:['hwChecklistSection', 'conceptQuizSection'] },
-  { key:'score', ico:'📊', txt:'성적',  ids:['dailyTestSection', 'weakSection', 'aiReportSection'] },
+  { key:'score', ico:'📊', txt:'성적',  ids:['dailyTestSection', 'essaySection', 'weakSection', 'aiReportSection'] },
   { key:'news',  ico:'🏫', txt:'학원',  ids:['newsSection', 'parentMsgCard'] }
 ];
 
@@ -921,6 +942,92 @@ function getUnitPerformanceData(studentId, data){
      이 학생의 가장 최근 리포트를 그대로 보여줘요. (원장님 상담용 내부 스크립트는
      학부모 화면에는 표시하지 않아요)
    ========================================================================= */
+/* =========================================================================
+   ✍️ 서술형 첨삭 리포트 (2026-12-18)
+   - 선생님이 공개한 리포트만 와요. 파일은 학원 드라이브에 있고, 로그인한 사람에게만
+     서버가 한 쪽씩 꺼내 보내줘요 (parentEssayFile).
+   ========================================================================= */
+const essayCache_ = {};
+
+function renderEssaySection_(student, data){
+  const list = (data.essayReports || []).filter(e => String(e.studentId) === String(student.id))
+    .slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if(!list.length) return `<div class="report-empty">아직 받은 서술형 첨삭 리포트가 없어요.</div>`;
+  return list.map((e, i) => {
+    const items = (e.items || []).map(x => `<span class="es-chip ${x.score === x.pts ? 'ok' : 'ng'}">${x.no}번 ${x.score}/${x.pts}</span>`).join('');
+    return `<div class="es-card${i === 0 ? ' new' : ''}">
+      <div class="es-row"><b>${escapeHtml(e.title || '서술형 TEST')}</b><span class="es-sc">${e.score}<small>/${e.total}점</small></span></div>
+      <div class="es-date">${escapeHtml(String(e.date).replace(/-/g, '.'))}${e.range ? ' · ' + escapeHtml(e.range) : ''}</div>
+      ${items ? `<div class="es-chips">${items}</div>` : ''}
+      ${e.focus ? `<div class="es-focus">이번 주 한 가지 · ${escapeHtml(e.focus)}</div>` : ''}
+      <div class="es-btns">
+        <button type="button" class="es-btn" onclick="openEssay_('${escapeHtml(String(e.id))}', ${Number(e.pageCount) || 1})">📄 리포트 보기</button>
+        <button type="button" class="es-btn ghost" onclick="essayPdf_('${escapeHtml(String(e.id))}')">🖨️ PDF·인쇄</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function essayFetch_(id, page){
+  const key = currentStudentId + '|' + id + '|' + page;
+  if(essayCache_[key]) return essayCache_[key];
+  const res = await portalApi_('parentEssayFile', { token: parentToken, studentId: currentStudentId, reportId: id, page });
+  const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
+  essayCache_[key] = URL.createObjectURL(new Blob([bytes], { type: res.mime }));
+  return essayCache_[key];
+}
+
+function essayViewer_(){
+  let v = document.getElementById('essayViewer');
+  if(v) return v;
+  v = document.createElement('div');
+  v.id = 'essayViewer';
+  v.className = 'es-viewer';
+  v.innerHTML = `<div class="es-vbar"><b>✍️ 서술형 첨삭 리포트</b>
+      <button type="button" class="es-btn ghost" onclick="closeEssay_()">✕ 닫기</button></div>
+    <div class="es-vpages" id="essayPages"></div>`;
+  document.body.appendChild(v);
+  return v;
+}
+
+async function openEssay_(id, n){
+  const v = essayViewer_();
+  const box = document.getElementById('essayPages');
+  box.innerHTML = '<div class="es-wait">불러오는 중…</div>';
+  v.classList.add('on');
+  document.body.style.overflow = 'hidden';
+  try {
+    for(let i = 0; i < n; i++){
+      const url = await essayFetch_(id, i);
+      if(!v.classList.contains('on')) return;
+      if(i === 0) box.innerHTML = '';
+      const img = document.createElement('img');
+      img.src = url; img.alt = (i + 1) + '쪽';
+      box.appendChild(img);
+    }
+  } catch(err){
+    box.innerHTML = '<div class="es-wait">리포트를 불러오지 못했어요.<br>' + escapeHtml(err.message) + '</div>';
+  }
+}
+
+function closeEssay_(){
+  const v = document.getElementById('essayViewer');
+  if(v) v.classList.remove('on');
+  document.body.style.overflow = '';
+}
+
+async function essayPdf_(id){
+  const w = window.open('', '_blank');
+  if(w) w.document.write('<p style="font-family:sans-serif;padding:20px;">PDF 불러오는 중…</p>');
+  try {
+    const url = await essayFetch_(id, 'pdf');
+    if(w) w.location.href = url; else location.href = url;
+  } catch(err){
+    if(w) w.close();
+    alert('PDF를 불러오지 못했어요: ' + err.message);
+  }
+}
+
 const AIRP_PALETTE = ["#F2701C","#2E9E8F","#8A6FE0","#E0546B","#C8850F","#4C8DE8","#3FB077"];
 
 function renderAiReportSection(student, data){
@@ -1065,6 +1172,13 @@ function renderReport(data, student){
   in3Days.setDate(in3Days.getDate() + 3);
   const in3DaysIso = `${in3Days.getFullYear()}-${String(in3Days.getMonth()+1).padStart(2,'0')}-${String(in3Days.getDate()).padStart(2,'0')}`;
 
+  (data.essayReports || []).forEach(e => {
+    const at = e.publishedAt ? new Date(e.publishedAt) : null;
+    if(at && (now - at) < 3 * 86400000){
+      alerts.push({ icon:'✍️', text:`서술형 첨삭 리포트가 도착했어요 (${e.date.slice(5).replace('-','/')} · ${e.score}/${e.total}점)`, targetId:'essaySection' });
+    }
+  });
+
   attendanceRecords.forEach(r => {
     if(r.status === '결석' && r.makeupDate && !r.makeupDone){
       if(r.makeupDate === todayIso){
@@ -1149,6 +1263,11 @@ function renderReport(data, student){
                 <div style="white-space:pre-line; font-size:13.5px; line-height:1.65; color:var(--ink); font-family:'Noto Sans KR',sans-serif; font-weight:500;">${escapeHtml(t.parentReport)}</div>
               </div>`).join('')}
           </div>` : ''}
+      </div>
+
+      <div class="report-section" id="essaySection">
+        <h4>✍️ 서술형 첨삭 리포트</h4>
+        ${renderEssaySection_(student, data)}
       </div>
 
       <!-- 강점·보완·실수유형·최근오답은 모두 같은 오답 기록에서 나오는 얘기라 한 칸으로 합쳤어요 -->
