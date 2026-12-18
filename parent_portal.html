@@ -54,6 +54,18 @@
   .hero .eyebrow{font-size:12px; letter-spacing:2px; text-transform:uppercase; color:rgba(255,243,232,0.92); font-family:'Pretendard',sans-serif; font-weight:800; position:relative;}
   .hero h1{font-size:26px; color:#fff; margin-top:8px; position:relative;}
   .hero .sub{margin-top:10px; font-size:13.5px; color:rgba(255,243,232,0.94); font-family:'Noto Sans KR',sans-serif; font-weight:500; position:relative;}
+  /* 들어오고 나면 머리띠는 한 줄로 — 화면을 아이 것에 쓰게 (2026-12-18) */
+  body.signed-in .hero{padding:14px 20px 16px; border-radius:0 0 18px 18px; margin-bottom:16px;}
+  body.signed-in .hero .eyebrow, body.signed-in .hero .sub{display:none;}
+  body.signed-in .hero h1{font-size:17px; margin-top:0;}
+  /* 리포트 머리글도 줄여요 */
+  body.signed-in .report-head{padding-bottom:12px; margin-bottom:12px;}
+  body.signed-in .report-head .academy{display:none;}
+  body.signed-in .report-head h2{font-size:18px;}
+  .report-head{position:relative;}
+  .head-out{position:absolute; top:-2px; right:0; border:0; background:none; cursor:pointer;
+    font-size:15px; opacity:.4; padding:4px;}
+  .head-out:hover{opacity:1;}
 
   .card{
     background:#fff; border:1px solid var(--line); border-radius:var(--radius);
@@ -98,17 +110,25 @@
   .home-tile-sub{font-size:11px; font-weight:600; color:var(--ink-soft); display:block; margin-top:3px;}
   .home-tile.todo .home-tile-sub{color:var(--brand-dark);}
 
-  /* 접히는 칸 — 제목만 보이고, 누르면 펼쳐져요 */
-  .report-section.rsec{margin-bottom:0; border-bottom:1px solid var(--line);}
-  .report-section.rsec > h4{margin:0; padding:14px 2px; cursor:pointer; display:flex; align-items:center; gap:6px;}
-  .rsec-arrow{margin-left:auto; font-size:11px; color:var(--ink-soft); transition:transform .15s;}
-  .rsec.open .rsec-arrow{transform:rotate(180deg);}
-  .rsec .rsec-body{display:none; padding-bottom:16px;}
-  .rsec.open .rsec-body{display:block;}
   .rsec-note{font-size:12.5px; color:var(--ink-soft); margin-bottom:10px; font-weight:500;}
   .rsub{font-size:12.5px; font-weight:800; color:var(--brand-dark); margin:16px 0 6px;}
   .rsub:first-child{margin-top:0;}
-  .rsec-label{font-size:11.5px; font-weight:700; color:var(--ink-soft); margin:18px 0 2px; letter-spacing:.02em;}
+
+  /* 📱 아래 탭 — 한 번에 한 가지만 보여요 (2026-12-18) */
+  .ptab{display:none;}
+  .ptab.on{display:block;}
+  .pnav{position:sticky; bottom:0; z-index:40; display:flex; gap:2px; margin:18px -4px 0;
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom)); background:rgba(255,253,250,.94);
+    backdrop-filter:blur(8px); border-top:1px solid var(--line);}
+  .pnav-btn{flex:1; min-width:0; border:0; background:none; cursor:pointer; padding:7px 2px 5px;
+    border-radius:10px; font-family:'Noto Sans KR',sans-serif; position:relative;}
+  .pnav-btn .pn-ico{display:block; font-size:19px; line-height:1.2; filter:grayscale(1); opacity:.45;}
+  .pnav-btn .pn-txt{display:block; font-size:11px; font-weight:700; color:var(--ink-soft); margin-top:2px;}
+  .pnav-btn.on{background:var(--brand-soft);}
+  .pnav-btn.on .pn-ico{filter:none; opacity:1;}
+  .pnav-btn.on .pn-txt{color:var(--brand-dark);}
+  .pn-dot{position:absolute; top:5px; right:calc(50% - 17px); width:8px; height:8px; border-radius:50%;
+    background:#E0561F; border:2px solid var(--cream, #FFFDFA);}
   .report-section{margin-bottom:22px;}
   .report-section h4{font-size:14px; color:var(--brand-dark); margin-bottom:10px;}
   .report-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:12px 20px; font-size:13.5px; font-family:'Noto Sans KR',sans-serif; font-weight:500;}
@@ -485,7 +505,7 @@ function clearParentSession_(){
 }
 
 function showLoginView_(message){
-  document.getElementById('reportView').style.display = 'none';
+  document.getElementById('reportView').style.display = 'none'; document.body.classList.remove('signed-in');
   document.getElementById('loginView').style.display = '';
   const btn = document.getElementById('loginBtn');
   if(btn){ btn.disabled = false; btn.textContent = '확인'; }
@@ -550,7 +570,7 @@ async function applyLogin_(res){
   document.getElementById('roleChooser').style.display = 'none';
   document.getElementById('loginForm').style.display = '';
   document.getElementById('loginView').style.display = 'none';
-  document.getElementById('reportView').style.display = 'block';
+  document.getElementById('reportView').style.display = 'block'; document.body.classList.add('signed-in');
 }
 
 async function login(e){
@@ -630,38 +650,79 @@ function homeTodayHtml_(o){
       </div>`
     : `<div class="home-wrap" id="homeAttendance"><div class="home-att">이번 달 출결 기록이 아직 없어요.</div></div>`;
 
-  return `<div class="home-todo">${tiles}</div>${ring}`;
+  return `<div id="homeTodayBox"><div class="home-todo">${tiles}</div>${ring}</div>`;
 }
 
-/** 접힌 칸 열고 그리로 데려가기 */
+/* ---------- 📱 아래 탭 ---------- */
+
+let portalTab = 'home';   // 다시 그려도 보던 탭 그대로
+
+const PORTAL_TABS = [
+  { key:'home',  ico:'🏠', txt:'홈',    ids:['homeTodayBox', 'pushBox'] },
+  { key:'todo',  ico:'✅', txt:'할 일',  ids:['hwChecklistSection', 'conceptQuizSection'] },
+  { key:'score', ico:'📊', txt:'성적',  ids:['dailyTestSection', 'weakSection', 'aiReportSection'] },
+  { key:'news',  ico:'🏫', txt:'학원',  ids:['newsSection', 'parentMsgCard'] }
+];
+
+/** 어떤 칸이 어느 탭에 있는지 */
+function tabOfSection_(id){
+  const t = PORTAL_TABS.find(t => t.ids.indexOf(id) >= 0);
+  return t ? t.key : 'home';
+}
+
+/** 그 칸이 있는 탭으로 넘어가서 거기로 데려가기 */
 function openReportSection_(id){
-  const sec = document.getElementById(id);
-  if(!sec) return;
-  sec.classList.add('open');
-  sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const el = document.getElementById(id);
+  if(!el) return;
+  showPortalTab(tabOfSection_(id));
+  setTimeout(() => el.scrollIntoView({ behavior:'smooth', block:'start' }), 60);
+}
+
+function showPortalTab(key){
+  portalTab = key;
+  document.querySelectorAll('#reportView .ptab').forEach(p => p.classList.toggle('on', p.dataset.tab === key));
+  document.querySelectorAll('#reportView .pnav-btn').forEach(b => b.classList.toggle('on', b.dataset.tab === key));
+  const wrap = document.getElementById('reportView');
+  if(wrap) wrap.scrollIntoView({ block:'start' });
 }
 
 /**
- * 리포트 칸을 접어요. 제목(h4)만 남기고 나머지는 .rsec-body 로 감싸서 숨겨요.
- * 그리느라 만든 HTML을 건드리지 않아서, 칸이 늘어나도 그대로 동작해요.
+ * 다 그린 뒤에 칸들을 탭별로 옮겨 담아요.
+ * 그리는 쪽(renderReport)은 그대로 두니까, 칸이 늘어도 PORTAL_TABS 에 id 한 줄만 더하면 돼요.
  */
-function foldReportSections_(){
-  document.querySelectorAll('#reportView .report-section').forEach(sec => {
-    if(sec.dataset.folded) return;
-    const h = sec.querySelector(':scope > h4');
-    if(!h) return;                       // 제목 없는 칸(알림 버튼 등)은 그대로 둬요
-    sec.dataset.folded = '1';
-    const body = document.createElement('div');
-    body.className = 'rsec-body';
-    while(h.nextSibling) body.appendChild(h.nextSibling);
-    sec.appendChild(body);
-    sec.classList.add('rsec');
-    const arrow = document.createElement('span');
-    arrow.className = 'rsec-arrow';
-    arrow.textContent = '▾';
-    h.appendChild(arrow);
-    h.addEventListener('click', () => sec.classList.toggle('open'));
+function tabifyReport_(){
+  const wrap = document.getElementById('reportView');
+  if(!wrap || wrap.querySelector('.pnav')) return;
+
+  const host = document.querySelector('#reportView .report-head');
+  if(!host) return;
+  const card = host.parentElement;
+
+  // 탭마다 상자를 만들고, 제 칸을 찾아 옮겨요
+  PORTAL_TABS.forEach(t => {
+    const pane = document.createElement('div');
+    pane.className = 'ptab';
+    pane.dataset.tab = t.key;
+    t.ids.forEach(id => {
+      const el = document.getElementById(id);
+      if(el) pane.appendChild(el);          // 다른 카드에 있던 것도 그대로 끌어와요
+    });
+    card.appendChild(pane);
   });
+
+  // 아래 탭 막대
+  const hwLeft = document.querySelectorAll('#hwChecklistArea input[type=checkbox]:not(:checked)').length;
+  const nav = document.createElement('nav');
+  nav.className = 'pnav';
+  nav.innerHTML = PORTAL_TABS.map(t => `
+    <button type="button" class="pnav-btn" data-tab="${t.key}" onclick="showPortalTab('${t.key}')">
+      <span class="pn-ico">${t.ico}</span>
+      <span class="pn-txt">${t.txt}</span>
+      ${t.key === 'todo' && hwLeft ? '<span class="pn-dot"></span>' : ''}
+    </button>`).join('');
+  card.appendChild(nav);
+
+  showPortalTab(PORTAL_TABS.some(t => t.key === portalTab) ? portalTab : 'home');
 }
 
 /** 학부모 화면 맨 위 — 아이마다 오늘 상태를 한눈에, 누르면 그 아이 자세히 */
@@ -766,7 +827,7 @@ function renderPushBanner_(student, state){
   try {
     await showStudentReport(saved.studentId);
     document.getElementById('loginView').style.display = 'none';
-    document.getElementById('reportView').style.display = 'block';
+    document.getElementById('reportView').style.display = 'block'; document.body.classList.add('signed-in');
   } catch(err){
     const errEl = document.getElementById('loginError');
     if(errEl && err.code !== 'SESSION_EXPIRED' && err.code !== 'AUTH_REQUIRED') errEl.textContent = err.message;
@@ -1033,11 +1094,11 @@ function renderReport(data, student){
   ` : '';
 
   wrap.innerHTML = `
-    <div style="display:flex; justify-content:flex-end; margin-bottom:8px;"><button type="button" class="btn ghost" style="width:auto; padding:6px 12px; font-size:12.5px;" onclick="parentLogout()">로그아웃</button></div>
     ${alertBannerHtml}
     ${siblingTabsHtml}
     <div class="card">
       <div class="report-head">
+        <button type="button" class="head-out" onclick="parentLogout()" title="로그아웃">🔒</button>
         <div class="academy">${escapeHtml(data.academyName || '아임수학학원')}</div>
         <h2>${escapeHtml(student.name)} 학생 학습 리포트</h2>
         <div class="meta">${escapeHtml(student.grade)} · ${escapeHtml(student.school) || '학교 정보 없음'} · 조회일 ${todayStr}</div>
@@ -1045,12 +1106,10 @@ function renderReport(data, student){
 
       ${homeTodayHtml_({ data, student, todayIso, visibleHomework, avgScore, attCounts, monthRecords })}
 
-      <div class="report-section" style="text-align:center;">
+      <div class="report-section" id="pushBox" style="text-align:center;">
         <button type="button" class="btn" id="studentPushBtn" onclick="enableStudentPushNotifications(${student.id})" style="max-width:280px; margin:0 auto;">🔔 알림 받기</button>
         <div class="msg-status" id="studentPushStatus" style="margin-top:6px;"></div>
       </div>
-
-      <div class="rsec-label">자세히 보기 — 눌러서 펼쳐요</div>
 
       <div class="report-section" id="hwChecklistSection">
         <h4>✅ 숙제${visibleHomework.length ? ` · ${visibleHomework.filter(a => (a.doneBy||[]).includes(student.id)).length}/${visibleHomework.length} 완료` : ''}</h4>
@@ -1134,7 +1193,7 @@ function renderReport(data, student){
       </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="parentMsgCard">
       <h4 style="font-size:14px; color:var(--brand-dark); margin-bottom:10px;">💌 선생님께 메시지 남기기</h4>
       ${parentMessages.length > 0 ? `
         <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
@@ -1149,10 +1208,9 @@ function renderReport(data, student){
       <div class="msg-status" id="parentMsgStatus"></div>
     </div>
 
-    <button type="button" class="btn ghost" onclick="location.reload()">🔒 로그아웃 (다른 학생 조회)</button>
   `;
 
-  foldReportSections_();   // 길게 펼쳐두지 않고, 제목만 보이게 접어요
+  tabifyReport_();   // 칸들을 아래 탭 네 개로 나눠 담아요
   updateStudentPushButtonState(student);
 }
 

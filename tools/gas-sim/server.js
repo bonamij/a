@@ -21,10 +21,10 @@ const daysAgo = n => { const d = new Date(today); d.setDate(d.getDate() - n); re
 const sample = {
   version: 2, academyName: '테스트학원',
   students: [
-    { id: 1, name: '가학생', grade: '중2', school: '가중학교', className: '월목중2', pin: '1111', familyCode: 'F1', enrollDate: '2026-03-02', bookProgress: {} },
+    { id: 1, name: '가학생', grade: '중2', school: '가중학교', className: '월목중2', pin: '1111', familyCode: 'F1', parentPhone: '010-1234-5678', enrollDate: '2026-03-02', bookProgress: {} },
     { id: 2, name: '나학생', grade: '중2', school: '나중학교', className: '월목중2', pin: '2222', enrollDate: '2026-03-02', bookProgress: {} },
     { id: 3, name: '다학생', grade: '초5', school: '다초등학교', className: '', pin: '0000', enrollDate: '2026-04-01' },
-    { id: 4, name: '라학생', grade: '중1', school: '가중학교', className: '화금중1', pin: '4444', familyCode: 'F1', enrollDate: '2026-03-02', bookProgress: {} }
+    { id: 4, name: '라학생', grade: '중1', school: '가중학교', className: '화금중1', pin: '4444', familyCode: 'F1', parentPhone: '010-1234-5678', enrollDate: '2026-03-02', bookProgress: {} }
   ],
   withdrawnStudents: [{ id: 6, name: '바학생', grade: '중3', pin: '6666', withdrawDate: '2026-08-01' }],
   attendanceRecords: [
