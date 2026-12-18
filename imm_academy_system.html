@@ -7225,25 +7225,39 @@ async function makeCounselDraft(){
 
   if(!sid){ showToast('학생을 골라주세요.', 'error'); return; }
   if(!file && !summary && !transcript){ showToast('통화 요약이나 대본을 붙여넣어 주세요.', 'error'); return; }
+  if(summary.length + transcript.length > 60000){
+    showToast('붙여넣은 글이 너무 길어요(6만 자 넘음). 상담을 반으로 나눠 두 번 돌려주세요.', 'error');
+    return;
+  }
+
+  // 대본이 길면 AI가 오래 읽어요. 멈춘 걸로 보이지 않게 몇 초째인지 세어 보여줘요.
+  const started = Date.now();
+  const ticking = setInterval(() => {
+    const sec = Math.round((Date.now() - started) / 1000);
+    status.textContent = 'AI가 읽는 중이에요... ' + sec + '초'
+      + (sec >= 40 ? ' · 대본이 길면 1~2분 걸려요, 그대로 두세요' : '');
+  }, 1000);
 
   btn.disabled = true;
-  status.textContent = file ? '녹음을 읽는 중이에요...' : 'AI가 정리하는 중이에요...';
+  status.textContent = file ? '녹음을 읽는 중이에요...' : 'AI가 읽는 중이에요... 0초';
 
   try {
     const payload = { studentName: (students.find(s => s.id === sid) || {}).name || '', summary, transcript };
     if(file){
       if(file.size > 9 * 1024 * 1024) throw new Error('녹음이 너무 커요(9MB 넘음). 폰의 통화 요약과 텍스트 변환 대본을 붙여넣어 주세요 — 그게 더 정확하고 빨라요.');
       payload.audio = { mimeType: file.type || 'audio/m4a', data: await fileToBase64_(file) };
-      status.textContent = 'AI가 녹음을 듣는 중이에요... (30초쯤 걸려요)';
     }
-    const res = await apiCall_('adminCounselDraft', payload);
+    // 4분까지 기다려요 (서버 자체가 6분이 한계라 그 안쪽으로)
+    const res = await apiCall_('adminCounselDraft', payload, 240000);
     counselDraft = Object.assign({ studentId: sid }, res.draft || {});
     fillCounselDraft_(counselDraft);
-    status.textContent = '';
+    const took = Math.round((Date.now() - started) / 1000);
+    status.textContent = '✅ ' + took + '초 걸렸어요. 아래에서 고치고 저장하세요.';
   } catch(err){
     status.textContent = '';
     showToast('❌ ' + (err.message || err), 'error');
   } finally {
+    clearInterval(ticking);
     btn.disabled = false;
   }
 }
@@ -8005,9 +8019,11 @@ function apiBody_(action, payload){
   return Object.assign({ v: 2, clientVersion: APP_CLIENT_VERSION, action, deviceId, auth: { adminKey } }, payload || {});
 }
 
-async function apiCall_(action, payload){
+// waitMs: 이 요청만 더 기다려줄 때 (안 주면 45초).
+// 상담일지처럼 AI가 긴 글을 읽는 요청은 45초로는 모자라요. (2026-12-18)
+async function apiCall_(action, payload, waitMs){
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
+  const timer = controller ? setTimeout(() => controller.abort(), waitMs || 45000) : null;
   let res;
   try {
     res = await fetch(sheetSyncUrl, {
@@ -8018,7 +8034,7 @@ async function apiCall_(action, payload){
     });
   } catch(err){
     throw syncError_('NETWORK', err && err.name === 'AbortError'
-      ? '서버 응답이 너무 늦어요. 인터넷 연결을 확인해주세요.'
+      ? '서버가 제때 답하지 않았어요. 인터넷을 확인하시고, AI에게 준 글이 아주 길었다면 반으로 나눠 다시 해주세요.'
       : '서버에 연결하지 못했어요. 인터넷 연결을 확인해주세요.');
   } finally {
     if(timer) clearTimeout(timer);
