@@ -445,6 +445,25 @@
   .crv-chips{ display:flex; gap:4px; flex-wrap:wrap; }
   .crv-chip{ padding:3px 9px; font-size:11px; background:var(--cream-alt); color:var(--ink-soft); border-color:var(--line); }
   .crv-chip.on{ background:var(--brand); color:#fff; border-color:var(--brand); }
+  .cs-help{font-size:12.5px; color:var(--ink-soft); font-weight:500; line-height:1.7; margin-bottom:12px;}
+  .cs-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px;}
+  .cs-row label{font-size:12px; font-weight:700; color:var(--ink-soft);}
+  .cs-row input, .cs-row select{padding:6px 8px; border:1px solid var(--line); border-radius:6px;}
+  .cs-note{font-size:11.5px; color:var(--ink-soft); font-weight:600;}
+  .cs-lab{display:block; font-size:12px; font-weight:700; color:var(--brand-dark); margin:10px 0 4px;}
+  .cs-lab small{font-weight:500; color:var(--ink-soft);}
+  #panel-counsel textarea{width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
+    font-family:'Noto Sans KR',sans-serif; font-size:13px; line-height:1.7; resize:vertical;}
+  .cs-actions{display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap;}
+  .cs-item{border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px;}
+  .cs-item-head{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:6px;}
+  .cs-item-head b{font-size:14px;}
+  .cs-item-head span{font-size:11.5px; color:var(--ink-soft); font-weight:600;}
+  .cs-part{font-size:12.5px; line-height:1.7; margin-top:6px;}
+  .cs-part b{color:var(--brand-dark);}
+  .cs-todo{display:flex; align-items:flex-start; gap:6px; font-size:12.5px; line-height:1.7;}
+  .cs-todo.done{color:var(--ink-soft); text-decoration:line-through;}
+  .cs-note-box{background:var(--cream-alt); border-radius:8px; padding:8px 10px; margin-top:8px; font-size:12px; line-height:1.7;}
   .csc{ font-family:'Noto Sans KR',sans-serif; border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:11px; background:var(--cream-alt); }
   .csc-head{ display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:7px; font-size:12px; font-weight:700; }
   .csc-btn{ padding:3px 10px; font-size:11px; background:#fff; color:var(--ink-soft); border-color:var(--line); }
@@ -700,6 +719,7 @@
     <div class="sidebar-item" data-tab="students" onclick="switchTab('students')"><span class="si">👥</span>학생 목록</div>
     <div class="sidebar-item" data-tab="attendance" onclick="switchTab('attendance')"><span class="si">✅</span>출결 관리</div>
     <div class="sidebar-item" data-tab="homework" onclick="switchTab('homework')"><span class="si">📔</span>숙제 체크리스트</div>
+    <div class="sidebar-item" data-tab="counsel" onclick="switchTab('counsel')"><span class="si">📞</span>상담일지</div>
     <div class="sidebar-section-label">학습</div>
     <div class="sidebar-item" data-tab="progress" onclick="switchTab('progress')"><span class="si">📘</span>진도 관리</div>
     <div class="sidebar-item" data-tab="daily" onclick="switchTab('daily')"><span class="si">✏️</span>데일리 테스트</div>
@@ -790,6 +810,10 @@
         </table>
       </div>
 
+      <div class="card" id="dashCounselCard" style="display:none;">
+        <h3 style="font-size:14px; margin:0 0 10px; display:flex; align-items:center; gap:5px;">📞 아직 안 지킨 상담 약속</h3>
+        <ul id="dashCounselList" style="margin:0; padding-left:18px; font-size:13px; line-height:1.9;"></ul>
+      </div>
       <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px;">
         <div class="card dash-clickable" style="margin-bottom:0;" onclick="switchTab('attendance')">
           <h3 style="font-size:14px; margin:0 0 10px; display:flex; align-items:center; gap:5px;">⚠️ 보강 필요 학생</h3>
@@ -1530,6 +1554,60 @@
     </section>
 
 
+    <section class="panel" id="panel-counsel">
+      <div class="card">
+        <h3>📞 상담 기록하기</h3>
+        <div class="cs-help">통화 끝나고 <b>녹음 파일을 올리거나</b> 폰에 뜬 <b>통화 요약을 붙여넣으면</b>, AI가 상담일지로 정리해 드려요.<br>정리된 걸 보고 고친 뒤 저장하시면 됩니다.</div>
+        <div class="cs-row">
+          <label>학생</label>
+          <select id="csStudent" style="min-width:160px;"></select>
+          <label>상담 날짜</label>
+          <input type="date" id="csDate">
+          <label>방법</label>
+          <select id="csVia"><option>전화</option><option>대면</option><option>문자·카톡</option></select>
+        </div>
+        <div class="cs-row">
+          <label>🎙 녹음 파일</label>
+          <input type="file" id="csAudio" accept="audio/*">
+          <span class="cs-note">15분 안쪽 권장 · m4a·mp3·wav</span>
+        </div>
+        <textarea id="csText" rows="5" placeholder="또는 통화 요약·메모를 여기에 붙여넣으세요. (녹음과 같이 주셔도 돼요)"></textarea>
+        <div class="cs-actions">
+          <button type="button" class="btn" id="csDraftBtn" onclick="makeCounselDraft()">✨ AI로 상담일지 만들기</button>
+          <span id="csStatus" class="cs-note"></span>
+        </div>
+      </div>
+
+      <div class="card" id="csDraftCard" style="display:none;">
+        <h3>✍️ 이렇게 정리했어요 — 고치고 저장하세요</h3>
+        <div class="cs-row"><label>한 줄 요약</label><input type="text" id="csdSummary" style="flex:1; min-width:220px;"></div>
+        <div class="cs-row"><label>상담 시간(분)</label><input type="number" id="csdMinutes" min="0" max="600" style="width:90px;"></div>
+        <label class="cs-lab">🗣 학부모 말씀 <small>(줄마다 하나씩)</small></label>
+        <textarea id="csdParent" rows="3"></textarea>
+        <label class="cs-lab">💬 안내드린 것</label>
+        <textarea id="csdTold" rows="3"></textarea>
+        <label class="cs-lab">✅ 약속한 것 <small>(줄마다 하나씩 · 날짜는 "2026-01-12 | 중간 점검 전화"처럼)</small></label>
+        <textarea id="csdPromise" rows="3"></textarea>
+        <label class="cs-lab">👀 다음에 볼 것</label>
+        <textarea id="csdNext" rows="2"></textarea>
+        <label class="cs-lab">🔒 내부 메모 <small>(학부모에게 안 보여요)</small></label>
+        <textarea id="csdNote" rows="2"></textarea>
+        <div class="cs-actions">
+          <button type="button" class="btn" onclick="saveCounselLog()">저장하기</button>
+          <button type="button" class="btn ghost" onclick="cancelCounselDraft()">버리기</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📒 지난 상담 <span id="csCount" style="font-size:12px; color:var(--ink-soft); font-weight:600;"></span></h3>
+        <div class="cs-row">
+          <label>보기</label>
+          <select id="csFilter" onchange="renderCounselList()"><option value="">전체 학생</option></select>
+        </div>
+        <div id="csList"></div>
+      </div>
+    </section>
+
     <section class="panel" id="panel-mistakes">
       <div class="card">
         <div class="card-head">
@@ -2048,7 +2126,7 @@ let studentBehaviorNotes = {}; // { studentId: { focus, participation, hwSpeed, 
 
 const TAB_TITLES = {
   home:'홈', dashboard:'대시보드', students:'학생 명단', progress:'진도 관리', attendance:'출결 관리', daily:'데일리 테스트',
-  homework:'숙제 체크리스트', conceptbank:'개념빈칸 테스트', mistakes:'오답노트', report:'학생 리포트', airp:'AI 학습 리포트', middle:'중등부 정보', backup:'데이터 관리'
+  homework:'숙제 체크리스트', counsel:'상담일지', conceptbank:'개념빈칸 테스트', mistakes:'오답노트', report:'학생 리포트', airp:'AI 학습 리포트', middle:'중등부 정보', backup:'데이터 관리'
 };
 
 function escapeHtml(str){
@@ -2073,6 +2151,7 @@ function switchTab(tab){
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   if(tab === 'dashboard') renderDashboard();
   if(tab === 'homework' && storeReady) syncNow();
+  if(tab === 'counsel') renderCounsel();
   if(window.innerWidth <= 760) closeSidebar();
 }
 
@@ -2120,6 +2199,8 @@ function sidebarSearch(q){
 
 // 일정 데이터
 let scheduleItems = [];
+let counselLogs = [];        // 📞 상담일지 (2026-12-18)
+let nextCounselId = 1;
 let nextScheduleId = 1;
 
 function saveSchedule(){
@@ -7086,6 +7167,220 @@ function saveLoginBlockedPins(){
   showToast('✅ ' + names.join(', ') + ' 로그인할 수 있어요.' + (left ? ' (아직 ' + left + '명 남았어요)' : ''), 'ok');
 }
 
+/* ====================== 📞 상담일지 (2026-12-18) ====================== */
+
+let counselDraft = null;   // 저장 전 초안 — 새로고침하면 사라져요
+
+function todayIso_(){
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`;
+}
+
+function renderCounsel(){
+  const pick = document.getElementById('csStudent');
+  const filter = document.getElementById('csFilter');
+  if(pick){
+    const keep = pick.value;
+    pick.innerHTML = students.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+    if(keep) pick.value = keep;
+  }
+  if(filter){
+    const keep = filter.value;
+    filter.innerHTML = '<option value="">전체 학생</option>'
+      + students.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+    filter.value = keep;
+  }
+  const d = document.getElementById('csDate');
+  if(d && !d.value) d.value = todayIso_();
+  renderCounselList();
+}
+
+/** 파일을 base64로 (앞의 data:...;base64, 는 떼요) */
+function fileToBase64_(file){
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(new Error('파일을 읽지 못했어요.'));
+    r.readAsDataURL(file);
+  });
+}
+
+async function makeCounselDraft(){
+  const btn = document.getElementById('csDraftBtn');
+  const status = document.getElementById('csStatus');
+  const sid = Number(document.getElementById('csStudent').value || 0);
+  const text = document.getElementById('csText').value.trim();
+  const fileEl = document.getElementById('csAudio');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+
+  if(!sid){ showToast('학생을 골라주세요.', 'error'); return; }
+  if(!file && !text){ showToast('녹음 파일을 올리거나 상담 내용을 적어주세요.', 'error'); return; }
+
+  btn.disabled = true;
+  status.textContent = file ? '녹음을 읽는 중이에요...' : 'AI가 정리하는 중이에요...';
+
+  try {
+    const payload = { studentName: (students.find(s => s.id === sid) || {}).name || '', text };
+    if(file){
+      if(file.size > 9 * 1024 * 1024) throw new Error('녹음이 너무 커요(9MB 넘음). 짧게 잘라 올리시거나 통화 요약을 붙여넣어 주세요.');
+      payload.audio = { mimeType: file.type || 'audio/m4a', data: await fileToBase64_(file) };
+      status.textContent = 'AI가 녹음을 듣는 중이에요... (30초쯤 걸려요)';
+    }
+    const res = await apiCall_('adminCounselDraft', payload);
+    counselDraft = Object.assign({ studentId: sid }, res.draft || {});
+    fillCounselDraft_(counselDraft);
+    status.textContent = '';
+  } catch(err){
+    status.textContent = '';
+    showToast('❌ ' + (err.message || err), 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function promiseLine_(p){ return (p.due ? p.due + ' | ' : '') + p.text; }
+function parsePromiseLine_(line){
+  const m = /^(\d{4}-\d{2}-\d{2})\s*\|\s*(.+)$/.exec(line.trim());
+  return m ? { text: m[2].trim(), due: m[1], done: false } : { text: line.trim(), due: '', done: false };
+}
+const linesOf_ = v => String(v || '').split('\n').map(x => x.trim()).filter(x => x);
+
+function fillCounselDraft_(d){
+  document.getElementById('csdSummary').value = d.summary || '';
+  document.getElementById('csdMinutes').value = d.minutes || 0;
+  document.getElementById('csdParent').value = (d.parentSaid || []).join('\n');
+  document.getElementById('csdTold').value = (d.toldThem || []).join('\n');
+  document.getElementById('csdPromise').value = (d.promises || []).map(promiseLine_).join('\n');
+  document.getElementById('csdNext').value = (d.nextTime || []).join('\n');
+  document.getElementById('csdNote').value = d.internalNote || '';
+  document.getElementById('csDraftCard').style.display = '';
+  document.getElementById('csDraftCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function cancelCounselDraft(){
+  counselDraft = null;
+  document.getElementById('csDraftCard').style.display = 'none';
+}
+
+function saveCounselLog(){
+  if(!counselDraft){ showToast('먼저 AI로 정리해주세요.', 'error'); return; }
+  const log = {
+    id: nextCounselId++,
+    studentId: counselDraft.studentId,
+    date: document.getElementById('csDate').value || todayIso_(),
+    via: document.getElementById('csVia').value,
+    summary: document.getElementById('csdSummary').value.trim(),
+    minutes: Number(document.getElementById('csdMinutes').value) || 0,
+    parentSaid: linesOf_(document.getElementById('csdParent').value),
+    toldThem: linesOf_(document.getElementById('csdTold').value),
+    promises: linesOf_(document.getElementById('csdPromise').value).map(parsePromiseLine_),
+    nextTime: linesOf_(document.getElementById('csdNext').value),
+    internalNote: document.getElementById('csdNote').value.trim()
+  };
+  if(!log.summary && !log.parentSaid.length && !log.toldThem.length){
+    showToast('내용이 비어 있어요.', 'error');
+    return;
+  }
+  counselLogs.push(log);
+  counselDraft = null;
+  document.getElementById('csDraftCard').style.display = 'none';
+  document.getElementById('csText').value = '';
+  const f = document.getElementById('csAudio'); if(f) f.value = '';
+  scheduleSync();
+  renderCounselList();
+  renderDashboard();
+  showToast('✅ 상담일지를 저장했어요.', 'ok');
+}
+
+function counselStudentName_(id){
+  const s = students.find(x => x.id === id) || withdrawnStudents.find(x => x.id === id);
+  return s ? s.name : '(없는 학생)';
+}
+
+function renderCounselList(){
+  const box = document.getElementById('csList');
+  if(!box) return;
+  const only = document.getElementById('csFilter').value;
+  const list = counselLogs
+    .filter(l => !only || String(l.studentId) === String(only))
+    .slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.id - a.id));
+
+  const countEl = document.getElementById('csCount');
+  if(countEl) countEl.textContent = list.length ? list.length + '건' : '';
+
+  if(!list.length){
+    box.innerHTML = '<div style="font-size:13px; color:var(--ink-soft); font-weight:600; padding:8px 0;">아직 상담일지가 없어요. 위에서 녹음을 올리거나 요약을 붙여넣어 보세요.</div>';
+    return;
+  }
+
+  const part = (icon, title, arr) => (arr && arr.length)
+    ? `<div class="cs-part"><b>${icon} ${title}</b><br>${arr.map(escapeHtml).join('<br>')}</div>` : '';
+
+  box.innerHTML = list.map(l => `
+    <div class="cs-item">
+      <div class="cs-item-head">
+        <b>${escapeHtml(counselStudentName_(l.studentId))}</b>
+        <span>${escapeHtml(l.date)} · ${escapeHtml(l.via || '')}${l.minutes ? ' · ' + l.minutes + '분' : ''}</span>
+        <button type="button" class="btn small ghost" style="margin-left:auto;" onclick="deleteCounselLog(${l.id})">지우기</button>
+      </div>
+      ${l.summary ? `<div style="font-size:13px; font-weight:700;">${escapeHtml(l.summary)}</div>` : ''}
+      ${part('🗣', '학부모 말씀', l.parentSaid)}
+      ${part('💬', '안내드린 것', l.toldThem)}
+      ${(l.promises || []).length ? `<div class="cs-part"><b>✅ 약속한 것</b>${l.promises.map((p, i) => `
+        <div class="cs-todo ${p.done ? 'done' : ''}">
+          <input type="checkbox" ${p.done ? 'checked' : ''} onchange="toggleCounselPromise(${l.id}, ${i}, this.checked)">
+          <span>${escapeHtml(p.text)}${p.due ? ` <span style="color:var(--brand-dark); font-weight:700;">(${escapeHtml(p.due)})</span>` : ''}</span>
+        </div>`).join('')}</div>` : ''}
+      ${part('👀', '다음에 볼 것', l.nextTime)}
+      ${l.internalNote ? `<div class="cs-note-box">🔒 ${escapeHtml(l.internalNote)}</div>` : ''}
+    </div>`).join('');
+}
+
+function toggleCounselPromise(logId, idx, done){
+  const l = counselLogs.find(x => x.id === logId);
+  if(!l || !l.promises || !l.promises[idx]) return;
+  l.promises[idx].done = !!done;
+  scheduleSync();
+  renderCounselList();
+  renderDashboard();
+}
+
+function deleteCounselLog(id){
+  const l = counselLogs.find(x => x.id === id);
+  if(!l) return;
+  if(!confirm(counselStudentName_(l.studentId) + ' · ' + l.date + ' 상담일지를 지울까요? 되돌릴 수 없어요.')) return;
+  counselLogs = counselLogs.filter(x => x.id !== id);
+  scheduleSync();
+  renderCounselList();
+  renderDashboard();
+  showToast('상담일지를 지웠어요.', 'ok');
+}
+
+/** 아직 안 지킨 약속 (지난 것 먼저) */
+function openCounselPromises_(){
+  const out = [];
+  counselLogs.forEach(l => (l.promises || []).forEach((p, i) => {
+    if(!p.done) out.push({ log: l, p, i });
+  }));
+  return out.sort((a, b) => String(a.p.due || '9999').localeCompare(String(b.p.due || '9999')));
+}
+
+function renderCounselPromiseCard_(){
+  const box = document.getElementById('dashCounselList');
+  const card = document.getElementById('dashCounselCard');
+  if(!box || !card) return;
+  const list = openCounselPromises_();
+  card.style.display = list.length ? '' : 'none';
+  if(!list.length) return;
+  const today = todayIso_();
+  box.innerHTML = list.slice(0, 8).map(x => {
+    const late = x.p.due && x.p.due < today;
+    return `<li${late ? ' style="color:#B8391F; font-weight:700;"' : ''}>
+      ${escapeHtml(counselStudentName_(x.log.studentId))} — ${escapeHtml(x.p.text)}
+      ${x.p.due ? `<small>(${escapeHtml(x.p.due)}${late ? ' 지남' : ''})</small>` : ''}</li>`;
+  }).join('');
+}
+
 function renderDashboard(){
   const now = new Date();
   const todayIso = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
@@ -7095,6 +7390,7 @@ function renderDashboard(){
   const monthPrefix = todayIso.slice(0,7);
 
   renderLoginBlockedCard_();
+  renderCounselPromiseCard_();
 
   // === 새 6개 stat 카드 ===
   const s1 = document.getElementById('dashStat1');
@@ -7444,6 +7740,7 @@ function collectAllData(){
     examAnalysis, nextExamId,
     parentMessages,
     scheduleItems, nextScheduleId,
+    counselLogs, nextCounselId,
     aiLearningReports, nextAiReportId, studentBehaviorNotes,
     smsLogs
   };
@@ -7487,6 +7784,8 @@ function applyAllData(data){
   examAnalysis = data.examAnalysis || [];
   nextExamId = data.nextExamId || maxId(examAnalysis);
   parentMessages = data.parentMessages || [];
+  counselLogs = data.counselLogs || [];
+  nextCounselId = data.nextCounselId || maxId(counselLogs);
   scheduleItems = data.scheduleItems || [];
   nextScheduleId = data.nextScheduleId || (scheduleItems.length ? Math.max(...scheduleItems.map(s => s.id || 0)) + 1 : 1);
   aiLearningReports = data.aiLearningReports || [];
@@ -7653,7 +7952,8 @@ const SYNC_ARRAYS = [
   'students', 'progressLogs', 'attendanceRecords', 'generalMakeups',
   'conceptBankItems', 'conceptDraftItems', 'conceptTestRecords',
   'dailyTests', 'homeworkAssignments', 'answerKeys', 'homeworkRecords', 'mistakeRecords',
-  'schoolInfos', 'examAnalysis', 'parentMessages', 'scheduleItems', 'aiLearningReports', 'smsLogs'
+  'schoolInfos', 'examAnalysis', 'parentMessages', 'scheduleItems', 'aiLearningReports', 'smsLogs',
+  'counselLogs'
 ];
 const SYNC_MAPS = ['teacherComments', 'conceptDailyCounts', 'conceptActiveDays', 'conceptEnabledUnits', 'studentBehaviorNotes'];
 const SYNC_SET_FIELDS = { homeworkAssignments: ['doneBy'], generalMakeups: ['doneBy'], students: ['pushTokens'] };
@@ -7761,7 +8061,7 @@ function toStorageItems_(){
       .concat(withdrawnStudents.map(s => Object.assign({}, s, { withdrawDate: s.withdrawDate || 'unknown' }))),
     progressLogs, attendanceRecords, generalMakeups, conceptBankItems, conceptDraftItems, conceptTestRecords,
     dailyTests, homeworkAssignments, answerKeys, homeworkRecords, mistakeRecords, schoolInfos, examAnalysis,
-    parentMessages, scheduleItems, aiLearningReports, smsLogs
+    parentMessages, scheduleItems, aiLearningReports, smsLogs, counselLogs
   };
   SYNC_ARRAYS.forEach(c => (arrays[c] || []).forEach(item => {
     if(!item || item.id === undefined || item.id === null) return;

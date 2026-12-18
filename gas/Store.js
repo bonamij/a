@@ -29,7 +29,8 @@ const ARRAY_COLLECTIONS = [
   'students', 'progressLogs', 'attendanceRecords', 'generalMakeups',
   'conceptBankItems', 'conceptDraftItems', 'conceptTestRecords',
   'dailyTests', 'homeworkAssignments', 'answerKeys', 'homeworkRecords', 'mistakeRecords',
-  'schoolInfos', 'examAnalysis', 'parentMessages', 'scheduleItems', 'aiLearningReports', 'smsLogs'
+  'schoolInfos', 'examAnalysis', 'parentMessages', 'scheduleItems', 'aiLearningReports', 'smsLogs',
+  'counselLogs'
 ];
 // 키-값 맵 컬렉션 — id = 키 (예: teacherComments의 학생 id)
 const MAP_COLLECTIONS = [
@@ -54,7 +55,8 @@ const LEGACY_COUNTERS = [
   ['nextHomeworkAssignmentId', ['homeworkAssignments']], ['nextAnswerKeyId', ['answerKeys']],
   ['nextHomeworkId', ['homeworkRecords']], ['nextMistakeId', ['mistakeRecords']],
   ['nextSchoolInfoId', ['schoolInfos']], ['nextExamId', ['examAnalysis']],
-  ['nextScheduleId', ['scheduleItems']], ['nextAiReportId', ['aiLearningReports']]
+  ['nextScheduleId', ['scheduleItems']], ['nextAiReportId', ['aiLearningReports']],
+  ['nextCounselId', ['counselLogs']]
 ];
 
 /* ------------------------------ 공통 도우미 ------------------------------ */

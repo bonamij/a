@@ -87,6 +87,19 @@ function fakeGeminiBody_(opts){
     }));
   }
 
+  // 상담일지
+  if(prompt.includes('상담일지로 정리해줘')){
+    return {
+      summary: '겨울방학 특강 문의와 연산 속도 걱정',
+      minutes: 12,
+      parentSaid: ['겨울방학 특강을 들어야 할지 고민된다', '수학 점수가 정체된 것 같아 걱정된다'],
+      toldThem: ['최근 단원평가 추이를 보여드림', '연산 속도가 원인이라 설명드림'],
+      promises: [{ text: '연산북 주 3회로 늘리기', due: '' }, { text: '중간 점검 전화', due: '2026-01-12' }],
+      nextTime: ['연산 속도가 회복됐는지', '특강 등록 의사'],
+      internalNote: '옆 학원과 비교를 꺼내심. 결과 수치를 먼저 보여드리는 게 좋겠음'
+    };
+  }
+
   // 개념 문제 자동 출제
   if(prompt.includes('개의 문제를 새로 만들어줘')){
     const n = Number((prompt.match(/총 (\d+)개/) || [])[1] || 3);

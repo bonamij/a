@@ -1,0 +1,118 @@
+/**
+ * 📞 상담일지 (2026-12-18)
+ *
+ * 상담 끝나고 녹음 파일을 올리거나, 통화 요약을 붙여넣거나, 말한 걸 받아쓴 글을 주면
+ * AI가 상담일지 틀로 정리해 줍니다. 저장은 원장님이 보고 고친 뒤에 해요.
+ *
+ * 만들기만 하고 저장은 안 해요 — 저장은 관리자 앱이 평소 쓰는 adminCommit으로 갑니다.
+ */
+
+const COUNSEL = {
+  MODEL: 'gemini-flash-latest',   // 소리를 들어야 해서 lite 말고 일반 모델
+  MAX_AUDIO_B64: 12 * 1024 * 1024, // 약 9MB 녹음까지 (그 이상은 통화요약 붙여넣기를 권해요)
+  OK_AUDIO: ['audio/mp3', 'audio/mpeg', 'audio/mp4', 'audio/m4a', 'audio/x-m4a',
+             'audio/aac', 'audio/wav', 'audio/webm', 'audio/ogg', 'audio/amr', 'audio/3gpp']
+};
+
+function counselPrompt_(opts) {
+  const who = opts.studentName ? (opts.studentName + ' 학생') : '한 학생';
+  return [
+    '너는 수학학원 원장님을 돕는 비서야. 아래는 ' + who + '의 학부모 상담 내용이야.',
+    opts.hasAudio ? '(소리 파일로 줄게. 들어보고 정리해줘.)' : '',
+    '이걸 상담일지로 정리해줘.',
+    '',
+    '규칙:',
+    '- 원장님이 나중에 다시 읽고 바로 쓸 수 있게, 짧고 사실 위주로 써줘.',
+    '- 들은 내용에만 근거해서 써. 없는 말을 지어내지 마. 안 나온 항목은 빈 배열로 둬.',
+    '- "parentSaid"는 학부모가 말한 것(요청·걱정·질문).',
+    '- "toldThem"은 원장님이 안내하거나 설명한 것.',
+    '- "promises"는 하기로 약속한 일. 각각 {"text":"할 일", "due":"YYYY-MM-DD 또는 빈 문자열"}.',
+    '  날짜가 "다음 주", "1월 둘째 주"처럼 말로 나오면 오늘(' + kstToday_() + ')을 기준으로 날짜를 계산해줘.',
+    '- "nextTime"은 다음 상담 때 확인하면 좋을 것.',
+    '- "internalNote"는 원장님만 볼 메모. 학부모의 분위기나 주의할 점을 한두 줄.',
+    '- "minutes"는 상담 길이(분). 모르면 0.',
+    '- "summary"는 한 줄 요약(30자 안쪽).',
+    '',
+    '다른 말 없이 아래 JSON 하나로만 답해줘:',
+    '{"summary":"...", "minutes":0, "parentSaid":["..."], "toldThem":["..."],',
+    ' "promises":[{"text":"...","due":""}], "nextTime":["..."], "internalNote":"..."}'
+  ].filter(function (x) { return x; }).join('\n');
+}
+
+function counselLines_(v, max) {
+  const arr = Array.isArray(v) ? v : (v ? [v] : []);
+  return arr.map(function (x) { return String(x).trim(); })
+    .filter(function (x) { return x; })
+    .slice(0, max || 6);
+}
+
+/** 관리자 앱에서 부르는 요청 — 상담일지 초안을 만들어 돌려줘요 (저장은 안 해요) */
+function adminCounselDraft_(body) {
+  const text = String(body.text || '').trim();
+  const audio = body.audio || null;
+  const parts = [];
+
+  if (audio && audio.data) {
+    const mime = String(audio.mimeType || '').toLowerCase().split(';')[0];
+    if (COUNSEL.OK_AUDIO.indexOf(mime) < 0) {
+      throw storeError_('BAD_INPUT', '이 소리 형식은 읽지 못해요 (' + (mime || '알 수 없음') + '). m4a, mp3, wav로 올려주세요.');
+    }
+    if (String(audio.data).length > COUNSEL.MAX_AUDIO_B64) {
+      throw storeError_('TOO_BIG', '녹음이 너무 길어요. 15분 안쪽으로 잘라 올리시거나, 통화 요약 글을 붙여넣어 주세요.');
+    }
+    parts.push({ inlineData: { mimeType: mime, data: String(audio.data) } });
+  } else if (!text) {
+    throw storeError_('BAD_INPUT', '녹음 파일을 올리거나 상담 내용을 적어주세요.');
+  }
+
+  parts.push({ text: counselPrompt_({ studentName: body.studentName, hasAudio: !!(audio && audio.data) }) });
+  if (text) parts.push({ text: '\n[상담 내용]\n' + text });
+
+  const payload = {
+    contents: [{ parts: parts }],
+    generationConfig: { temperature: 0.3, maxOutputTokens: 4096 }
+  };
+
+  const raw = callGeminiWithRetry(payload, 2, COUNSEL.MODEL);
+  const code = (raw && typeof raw.getResponseCode === 'function') ? raw.getResponseCode() : 200;
+  if (code !== 200) {
+    if (typeof isGeminiDailyQuotaExhausted_ === 'function' && isGeminiDailyQuotaExhausted_(raw)) {
+      throw storeError_('AI_BUSY', 'AI 하루 사용량을 다 썼어요. 내일 다시 해주세요.');
+    }
+    let msg = '';
+    try { msg = raw.getContentText(); } catch (e) {}
+    throw storeError_('AI_BUSY', 'AI 서버 오류 ' + code + ': ' + String(msg).slice(0, 120));
+  }
+
+  const out = extractGeminiResponseText_(raw);
+  const match = String(out || '').match(/\{[\s\S]*\}/);
+  if (!match) throw storeError_('AI_BUSY', 'AI 답을 알아보지 못했어요. 다시 해주세요.');
+
+  let parsed;
+  try { parsed = JSON.parse(match[0]); }
+  catch (e) { throw storeError_('AI_BUSY', 'AI 답을 알아보지 못했어요. 다시 해주세요.'); }
+
+  const promises = (Array.isArray(parsed.promises) ? parsed.promises : [])
+    .slice(0, 8)
+    .map(function (p) {
+      const t = String((p && p.text) || '').trim();
+      if (!t) return null;
+      const due = String((p && p.due) || '').trim();
+      return { text: t, due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : '', done: false };
+    })
+    .filter(function (p) { return p; });
+
+  return {
+    ok: true,
+    draft: {
+      date: kstToday_(),
+      summary: String(parsed.summary || '').trim().slice(0, 60),
+      minutes: Math.max(0, Math.min(600, Number(parsed.minutes) || 0)),
+      parentSaid: counselLines_(parsed.parentSaid),
+      toldThem: counselLines_(parsed.toldThem),
+      promises: promises,
+      nextTime: counselLines_(parsed.nextTime),
+      internalNote: String(parsed.internalNote || '').trim().slice(0, 500)
+    }
+  };
+}

@@ -91,7 +91,8 @@ const V2_ACTIONS = {
   parentSubmitQuiz: { fn: function (b) { return parentSubmitQuiz_(b); } },
   parentSendMessage: { fn: function (b) { return parentSendMessage_(b); } },
   parentRegisterPushToken: { fn: function (b) { return parentRegisterPushToken_(b); } },
-  parentExplainWrong: { fn: function (b) { return parentExplainWrong_(b); } }
+  parentExplainWrong: { fn: function (b) { return parentExplainWrong_(b); } },
+  adminCounselDraft: { admin: true, fn: function (b) { return adminCounselDraft_(b); } }
 };
 
 function handleV2_(body) {
