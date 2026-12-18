@@ -96,6 +96,14 @@
   }
   .loading{text-align:center; padding:40px 0; color:var(--ink-soft); font-family:'Noto Sans KR',sans-serif; font-weight:500;}
 
+  .cq-why{margin-top:8px;}
+  .cq-why-wait{font-size:12px; color:var(--ink-soft); font-weight:600; padding:6px 0;}
+  .cq-why-box{background:var(--cream-alt); border-radius:10px; padding:10px 12px; margin-top:6px;}
+  .cq-why-part{margin-bottom:8px;}
+  .cq-why-part:last-child{margin-bottom:0;}
+  .cq-why-part b{display:block; font-size:12px; color:var(--brand-dark); margin-bottom:3px;}
+  .cq-why-part ul{margin:0; padding-left:17px;}
+  .cq-why-part li{font-size:12.5px; line-height:1.65; color:var(--ink); font-weight:500;}
   .role-ask{font-size:14px; font-weight:700; color:var(--ink); text-align:center; margin:4px 0 12px;
     font-family:'Noto Sans KR',sans-serif;}
   .role-btn{display:block; width:100%; margin-bottom:10px; line-height:1.4;}
@@ -1435,6 +1443,7 @@ async function finishConceptQuiz(){
         ${r.correct
           ? `<span class="cq-correct-answer">${escapeHtml(q.choices[q.correctIndex])}</span>`
           : `<span class="cq-student-answer">${escapeHtml(q.choices[r.selectedIndex] ?? '(선택 안 함)')}</span> → <span class="cq-correct-answer">${escapeHtml(q.choices[q.correctIndex])}</span>`}${again}
+        ${r.correct ? '' : `<div class="cq-why" id="cqWhy-${q.id}"></div>`}
       </div>`);
   });
 
@@ -1454,6 +1463,19 @@ async function finishConceptQuiz(){
 
   s.questions.forEach(q => { if(!wrongSet.has(q.id)) correctItemIds.push(q.id); });
   const wrongItemIds = Array.from(wrongSet);
+
+  // 보기는 학생마다 섞여서 나오니까, 번호 말고 고른 '글자'를 보내요.
+  // 개념을 틀렸으면 그걸 먼저 쓰고, 개념은 맞았는데 유제를 틀렸으면 유제 걸 써요.
+  const wrongPicks = {};
+  s.questions.forEach(q => {
+    const r = s.results[q.id];
+    if(r && !r.correct) wrongPicks[q.id] = q.choices[r.selectedIndex] ?? '';
+  });
+  exList.forEach(q => {
+    if(wrongPicks[q.id]) return;
+    const r = s.eResults[q.id];
+    if(r && !r.correct) wrongPicks[q.id] = q.choices[r.selectedIndex] ?? '';
+  });
   const totalCount = s.questions.length + exList.length;
   const scoreCount = correctCount + exCorrectCount;
 
@@ -1462,8 +1484,10 @@ async function finishConceptQuiz(){
   }
 
   let saveFailed = false;
+  let savedRecordId = 0;
   try {
-    await portalApi_('parentSubmitQuiz', { token: parentToken, studentId: s.student.id, correct: scoreCount, total: totalCount, wrongItemIds, correctItemIds });
+    const saved = await portalApi_('parentSubmitQuiz', { token: parentToken, studentId: s.student.id, correct: scoreCount, total: totalCount, wrongItemIds, correctItemIds, wrongPicks });
+    savedRecordId = (saved && saved.recordId) || 0;
     delete studentDataCache[s.student.id]; // 리포트로 돌아가면 새 기록이 반영돼요
   } catch(err){
     saveFailed = true;
@@ -1482,6 +1506,39 @@ async function finishConceptQuiz(){
       ${summaryRows.join('')}
       <button type="button" class="btn ghost" onclick="showStudentReport(${studentIdForClose}).catch(err => alert(err.message))">확인했어요 · 리포트로 돌아가기</button>
     `;
+  }
+
+  if(savedRecordId && wrongItemIds.length) loadWrongWhy_(studentIdForClose, savedRecordId, wrongItemIds);
+}
+
+/** 🔍 AI가 짚어주는 오답 원인 — 틀린 문제 아래에 붙여요 */
+function wrongWhyHtml_(a){
+  if(!a) return '';
+  const part = (icon, title, arr) => (arr && arr.length)
+    ? `<div class="cq-why-part"><b>${icon} ${title}</b><ul>${arr.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>`
+    : '';
+  const inner = part('🧩', '이 문제는', a.cause)
+    + part('🤔', '이렇게 틀린 것 같아요', a.mistake)
+    + part('📘', '다시 볼 것', a.advice)
+    + part('❓', '생각해볼 질문', a.followUps);
+  return inner ? `<div class="cq-why-box">${inner}</div>` : '';
+}
+
+async function loadWrongWhy_(studentId, recordId, ids){
+  const boxes = () => ids.map(id => document.getElementById('cqWhy-' + id)).filter(Boolean);
+  const first = boxes();
+  if(!first.length) return;
+  first.forEach(b => { b.innerHTML = '<div class="cq-why-wait">🔍 왜 틀렸는지 보고 있어요…</div>'; });
+  try {
+    const res = await portalApi_('parentExplainWrong', { token: parentToken, studentId, recordId });
+    const analysis = (res && res.analysis) || {};
+    ids.forEach(id => {
+      const box = document.getElementById('cqWhy-' + id);
+      if(box) box.innerHTML = wrongWhyHtml_(analysis[String(id)]);
+    });
+  } catch(err){
+    // 점수는 이미 저장됐어요. 설명만 못 받은 거라 조용히 알려주고 넘어가요.
+    boxes().forEach(b => { b.innerHTML = `<div class="cq-why-wait">🔍 ${escapeHtml(err.message)}</div>`; });
   }
 }
 

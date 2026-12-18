@@ -90,7 +90,8 @@ const V2_ACTIONS = {
   parentToggleHomework: { fn: function (b) { return parentToggleHomework_(b); } },
   parentSubmitQuiz: { fn: function (b) { return parentSubmitQuiz_(b); } },
   parentSendMessage: { fn: function (b) { return parentSendMessage_(b); } },
-  parentRegisterPushToken: { fn: function (b) { return parentRegisterPushToken_(b); } }
+  parentRegisterPushToken: { fn: function (b) { return parentRegisterPushToken_(b); } },
+  parentExplainWrong: { fn: function (b) { return parentExplainWrong_(b); } }
 };
 
 function handleV2_(body) {

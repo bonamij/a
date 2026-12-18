@@ -70,9 +70,38 @@ const fakeExamAnalysis = {
   supplement: '틀린 문제는 수업 중 오답 풀이로 부호 처리 과정을 다시 짚었고, 같은 유형 3문제를 더 풀며 확인했습니다.',
   teacherComment: '오늘은 일차함수의 기울기와 y절편을 다뤘습니다. 기울기 계산은 정확했고, 식 세우기에서 부호 실수가 있어 오답 풀이로 보완했습니다.'
 };
+// 프롬프트를 보고 어떤 가짜 답을 줄지 골라요
+function fakeGeminiBody_(opts){
+  let prompt = '';
+  try { prompt = JSON.parse(opts.payload).contents[0].parts[0].text; } catch(e){}
+
+  // 오답 원인 분석
+  if(prompt.includes('"followUps"')){
+    const ids = Array.from(prompt.matchAll(/\(id: (\d+)\)/g)).map(m => m[1]);
+    return ids.map(id => ({
+      id,
+      cause: ['이 문제는 이등변삼각형의 성질을 묻고 있어요.'],
+      mistake: ['두 밑각과 두 변을 헷갈린 것 같아요.', '그림을 그려보지 않고 답을 고른 것 같아요.'],
+      advice: ['이등변삼각형의 정의를 다시 읽어보세요.', '그림에 같은 표시를 직접 해보면 좋아요.'],
+      followUps: ['두 밑각이 같으면 두 변은 어떻게 될까요?']
+    }));
+  }
+
+  // 개념 문제 자동 출제
+  if(prompt.includes('개의 문제를 새로 만들어줘')){
+    const n = Number((prompt.match(/총 (\d+)개/) || [])[1] || 3);
+    return Array.from({ length: n }, (_, i) => ({
+      unit: '중2-2 1-1 이등변삼각형', question: `테스트 문제 ${i + 1} ___`,
+      choices: ['가', '나', '다'], correctIndex: i % 3
+    }));
+  }
+
+  return fakeExamAnalysis;
+}
+
 const realFetch = env.ctx.UrlFetchApp.fetch;
 env.ctx.UrlFetchApp.fetch = (u, opts) => String(u).includes('generativelanguage')
-  ? { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(fakeExamAnalysis) }] } }] }) }
+  ? { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(fakeGeminiBody_(opts)) }] } }] }) }
   : realFetch(u, opts);
 env.run('migrateToV2()');
 env.props.ADMIN_KEY_PLAIN = TEST_ADMIN_KEY;

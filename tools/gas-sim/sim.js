@@ -581,5 +581,72 @@ const qNewLogs = q.logs.slice(qLogStart).join('\n');
 check('Q AI error is reported, not swallowed', qNewLogs.includes('생성 실패') && qNewLogs.includes('AI 서버 오류 500') && qNewLogs.includes('일부 실패'), qNewLogs);
 check('Q failed class saves nothing', !JSON.parse(q.run('JSON.stringify(assembleLegacy_().conceptBankItems)')).some(i => i.className === '화금중1' && i.autoDate));
 
+/* ---------- AI 오답 원인 분석 ---------- */
+const w = makeEnv(JSON.stringify(sample));
+w.props.ADMIN_KEY_PLAIN = 'test-admin-key-123';
+w.run('hashAdminKey()');
+w.run('migrateToV2()');
+let wCalls = [];
+let wMode = 'ok';
+const wFetch = w.ctx.UrlFetchApp.fetch;
+w.ctx.UrlFetchApp.fetch = (u, opts) => {
+  if (!String(u).includes('generativelanguage')) return wFetch(u, opts);
+  const text = JSON.parse(opts.payload).contents[0].parts[0].text;
+  wCalls.push({ url: String(u), text });
+  if (wMode === 'fail') return { getResponseCode: () => 500, getContentText: () => '{"error":{}}' };
+  const ids = Array.from(text.matchAll(/\(id: (\d+)\)/g)).map(m => m[1]);
+  const arr = ids.map(id => ({ id, cause: ['이 문제는 ~를 묻습니다'], mistake: ['부호를 놓쳤어요'], advice: ['정의를 다시 보세요'], followUps: ['왜 그럴까요?'] }));
+  return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(arr) }] } }] }) };
+};
+
+// 문제 두 개를 은행에 넣고, 학생 1이 둘 다 틀린 걸로 제출해요
+const wR = w.admin('adminLoad');
+w.admin('adminCommit', { baseRev: wR.rev, ops: [
+  { op: 'put', c: 'conceptBankItems', id: '7001', data: { id: 7001, className: '월목중2', unit: '중2-2 1-1 이등변삼각형', question: '이등변삼각형의 두 밑각은 ___', choices: ['같다', '다르다', '직각이다'], correctIndex: 0 } },
+  { op: 'put', c: 'conceptBankItems', id: '7002', data: { id: 7002, className: '월목중2', unit: '중2-2 1-1 이등변삼각형', question: '정삼각형의 한 각은 ___', choices: ['60도', '90도', '45도'], correctIndex: 0 } }
+] });
+const wLogin = w.v2('parentLogin', { name: '가학생', pin: '1111' });
+const wSub = w.v2('parentSubmitQuiz', { token: wLogin.token, studentId: 1, correct: 0, total: 2,
+  wrongItemIds: [7001, 7002], correctItemIds: [], wrongPicks: { '7001': '다르다', '7002': '45도' } });
+check('W 제출이 기록 id를 돌려줌', wSub.ok === true && wSub.recordId > 0, wSub);
+check('W 고른 답이 저장됨', (() => {
+  const rec = JSON.parse(w.run('JSON.stringify(assembleLegacy_().conceptTestRecords)')).find(r => String(r.id) === String(wSub.recordId));
+  return rec && rec.wrongPicks && rec.wrongPicks['7001'] === '다르다' && rec.wrongPicks['7002'] === '45도';
+})());
+
+const wEx = w.v2('parentExplainWrong', { token: wLogin.token, studentId: 1, recordId: wSub.recordId });
+check('W 오답 두 개를 분석함', wEx.ok && Object.keys(wEx.analysis).sort().join() === '7001,7002', wEx);
+check('W 분석에 네 칸이 다 있음', (() => {
+  const a = wEx.analysis['7001'];
+  return a && a.cause.length && a.mistake.length && a.advice.length && a.followUps.length;
+})(), wEx.analysis && wEx.analysis['7001']);
+check('W 문제·정답·고른 답을 프롬프트에 넣음', (() => {
+  const t = wCalls[0].text;
+  return t.includes('이등변삼각형의 두 밑각은') && t.includes('정답: 같다') && t.includes('학생이 고른 답: 다르다');
+})(), wCalls[0] && wCalls[0].text.slice(0, 300));
+check('W lite 모델을 씀', wCalls[0].url.includes('gemini-flash-lite-latest'));
+check('W 분석이 기록에 저장됨', (() => {
+  const rec = JSON.parse(w.run('JSON.stringify(assembleLegacy_().conceptTestRecords)')).find(r => String(r.id) === String(wSub.recordId));
+  return rec && rec.wrongAnalysis && rec.wrongAnalysis['7001'];
+})());
+
+const wAgain = w.v2('parentExplainWrong', { token: wLogin.token, studentId: 1, recordId: wSub.recordId });
+check('W 두 번째는 AI를 다시 안 부름', wAgain.ok && wCalls.length === 1 && Object.keys(wAgain.analysis).length === 2, wCalls.length);
+
+check('W 남의 기록은 막힘', w.v2('parentExplainWrong', { token: wLogin.token, studentId: 2, recordId: wSub.recordId }).error === 'FORBIDDEN');
+check('W 없는 기록은 NOT_FOUND', w.v2('parentExplainWrong', { token: wLogin.token, studentId: 1, recordId: 999999 }).error === 'NOT_FOUND');
+check('W 증표 없으면 막힘', w.v2('parentExplainWrong', { studentId: 1, recordId: wSub.recordId }).error === 'AUTH_REQUIRED');
+
+// AI가 죽어도 점수는 멀쩡해야 해요
+wMode = 'fail';
+const wSub2 = w.v2('parentSubmitQuiz', { token: wLogin.token, studentId: 1, correct: 1, total: 2,
+  wrongItemIds: [7002], correctItemIds: [7001], wrongPicks: { '7002': '90도' } });
+check('W AI가 죽어도 제출은 됨', wSub2.ok === true && wSub2.recordId > 0);
+check('W AI 실패는 AI_BUSY로 알려줌', w.v2('parentExplainWrong', { token: wLogin.token, studentId: 1, recordId: wSub2.recordId }).error === 'AI_BUSY');
+check('W 실패해도 점수 기록은 남음', (() => {
+  const rec = JSON.parse(w.run('JSON.stringify(assembleLegacy_().conceptTestRecords)')).find(r => String(r.id) === String(wSub2.recordId));
+  return rec && rec.correct === 1 && rec.total === 2 && !rec.wrongAnalysis;
+})());
+
 console.log(`\n[${ORDER}] pass ${pass}, fail ${fail}`);
 process.exit(fail ? 1 : 0);

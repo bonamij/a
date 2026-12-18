@@ -216,6 +216,19 @@ function parentSubmitQuiz_(body) {
   const correct = Math.max(0, Math.min(total, Number(body.correct) || 0));
   if (total === 0) throw storeError_('BAD_INPUT', '푼 문제가 없어요.');
 
+  // 틀린 문제에서 무엇을 골랐는지도 남겨요 — AI가 실수 원인을 짚을 때 써요.
+  // 보기는 학생마다 섞여서 나가니까 번호가 아니라 고른 '글자'를 받아요.
+  function pickMap(v) {
+    const out = {};
+    if (!v || typeof v !== 'object') return out;
+    Object.keys(v).slice(0, 100).forEach(function (k) {
+      const text = String(v[k] == null ? '' : v[k]).trim();
+      if (text) out[String(k)] = text.slice(0, 120);
+    });
+    return out;
+  }
+
+  let recordId = 0;
   const out = parentWrite_(body, function (student) {
     const record = {
       id: newServerId_(),
@@ -224,11 +237,13 @@ function parentSubmitQuiz_(body) {
       correct: correct,
       total: total,
       wrongItemIds: idList(body.wrongItemIds),
-      correctItemIds: idList(body.correctItemIds)
+      correctItemIds: idList(body.correctItemIds),
+      wrongPicks: pickMap(body.wrongPicks)
     };
+    recordId = record.id;
     return [{ op: 'put', c: 'conceptTestRecords', id: String(record.id), data: record }];
   });
-  return { ok: true, rev: out.result.rev };
+  return { ok: true, rev: out.result.rev, recordId: recordId };
 }
 
 function parentSendMessage_(body) {
