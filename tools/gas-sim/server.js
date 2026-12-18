@@ -38,7 +38,12 @@ const sample = {
   homeworkAssignments: [
     { id: 1, text: '쎈 10~12쪽', date: daysAgo(1), target: { type: 'class', className: '월목중2' }, doneBy: [2] }
   ],
-  generalMakeups: [], progressLogs: [], answerKeys: [], homeworkRecords: [], mistakeRecords: [], examAnalysis: [], scheduleItems: [],
+  generalMakeups: [], progressLogs: [], answerKeys: [], homeworkRecords: [], examAnalysis: [], scheduleItems: [],
+  mistakeRecords: [
+    { id: 1, studentId: 1, date: daysAgo(3), unit: '삼각형의 성질', cause: '계산 실수', note: '부호를 놓침' },
+    { id: 2, studentId: 1, date: daysAgo(5), unit: '삼각형의 성질', cause: '계산 실수', note: '' },
+    { id: 3, studentId: 1, date: daysAgo(8), unit: '일차함수', cause: '개념 미숙', note: '기울기 뜻을 헷갈림' }
+  ],
   parentMessages: [{ id: 1, studentId: 2, studentName: '나학생', date: new Date().toISOString(), message: '테스트 메시지예요' }],
   aiLearningReports: [],
   conceptBankItems: [

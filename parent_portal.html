@@ -105,6 +105,9 @@
   .rsec.open .rsec-arrow{transform:rotate(180deg);}
   .rsec .rsec-body{display:none; padding-bottom:16px;}
   .rsec.open .rsec-body{display:block;}
+  .rsec-note{font-size:12.5px; color:var(--ink-soft); margin-bottom:10px; font-weight:500;}
+  .rsub{font-size:12.5px; font-weight:800; color:var(--brand-dark); margin:16px 0 6px;}
+  .rsub:first-child{margin-top:0;}
   .rsec-label{font-size:11.5px; font-weight:700; color:var(--ink-soft); margin:18px 0 2px; letter-spacing:.02em;}
   .report-section{margin-bottom:22px;}
   .report-section h4{font-size:14px; color:var(--brand-dark); margin-bottom:10px;}
@@ -611,16 +614,21 @@ function homeTodayHtml_(o){
   const absent = o.attCounts.결석 || 0;
   const all = come + absent;
   const rate = all ? Math.round(come / all * 100) : 0;
+  const extra = [
+    o.attCounts.지각 ? '지각 ' + o.attCounts.지각 : '',
+    o.attCounts.조퇴 ? '조퇴 ' + o.attCounts.조퇴 : ''
+  ].filter(x => x).join(' · ');
   const ring = all
-    ? `<div class="home-wrap">
+    ? `<div class="home-wrap" id="homeAttendance">
         <div class="home-ring" style="background:conic-gradient(var(--brand) 0 ${rate}%, var(--cream-alt) ${rate}% 100%);"><span>${rate}%</span></div>
         <div class="home-att">
           이번 달 출결<br>
-          <b>${come}</b>일 나왔어요${o.attCounts.지각 ? ` <small>(지각 ${o.attCounts.지각})</small>` : ''}<br>
+          <b>${come}</b>일 나왔어요<br>
           ${absent ? `<b>${absent}</b>일 결석` : '결석 없어요 👍'}
+          ${extra ? `<br><small>${extra}</small>` : ''}
         </div>
       </div>`
-    : '';
+    : `<div class="home-wrap" id="homeAttendance"><div class="home-att">이번 달 출결 기록이 아직 없어요.</div></div>`;
 
   return `<div class="home-todo">${tiles}</div>${ring}`;
 }
@@ -999,10 +1007,10 @@ function renderReport(data, student){
   attendanceRecords.forEach(r => {
     if(r.status === '결석' && r.makeupDate && !r.makeupDone){
       if(r.makeupDate === todayIso){
-        alerts.push({ icon:'📌', text:`오늘(${r.makeupDate.slice(5).replace('-','/')}) 보강이 있어요!`, targetId:'attendanceSection' });
+        alerts.push({ icon:'📌', text:`오늘(${r.makeupDate.slice(5).replace('-','/')}) 보강이 있어요!`, targetId:'homeAttendance' });
       } else if(r.makeupDate > todayIso && r.makeupDate <= in3DaysIso){
         const mm = r.makeupDate.slice(5).replace('-','/');
-        alerts.push({ icon:'🗓️', text:`${mm}에 보강이 예정되어 있어요.`, targetId:'attendanceSection' });
+        alerts.push({ icon:'🗓️', text:`${mm}에 보강이 예정되어 있어요.`, targetId:'homeAttendance' });
       }
     }
   });
@@ -1016,7 +1024,7 @@ function renderReport(data, student){
   const alertBannerHtml = alerts.length ? `
     <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
       ${alerts.map(a => `
-        <div onclick="document.getElementById('${a.targetId}').scrollIntoView({behavior:'smooth', block:'start'})" style="background:var(--brand); color:#fff; border-radius:10px; padding:12px 14px; font-size:13.5px; font-weight:700; font-family:'Noto Sans KR',sans-serif; display:flex; align-items:center; gap:8px; cursor:pointer;">
+        <div onclick="openReportSection_('${a.targetId}')" style="background:var(--brand); color:#fff; border-radius:10px; padding:12px 14px; font-size:13.5px; font-weight:700; font-family:'Noto Sans KR',sans-serif; display:flex; align-items:center; gap:8px; cursor:pointer;">
           <span style="font-size:16px;">${a.icon}</span>${escapeHtml(a.text)}
           <span style="margin-left:auto; font-size:12px; opacity:0.85;">보러가기 →</span>
         </div>
@@ -1044,42 +1052,9 @@ function renderReport(data, student){
 
       <div class="rsec-label">자세히 보기 — 눌러서 펼쳐요</div>
 
-      <div class="report-section">
-        <h4>📘 진도 현황</h4>
-        <div class="report-grid">
-          ${progressRows.map(r => `<div><span class="label">${r.label}</span>${escapeHtml(r.value)}</div>`).join('')}
-        </div>
-      </div>
-
-      <div class="report-section" id="attendanceSection">
-        <h4>🗓️ 이번 달 출결 현황</h4>
-        ${monthRecords.length === 0 ? `<div class="report-empty">이번 달 출결 기록이 아직 없어요.</div>` : `
-          <div class="report-grid">
-            <div><span class="label">출석</span>${attCounts.출석}일</div>
-            <div><span class="label">지각</span>${attCounts.지각}일</div>
-            <div><span class="label">결석</span>${attCounts.결석}일</div>
-            <div><span class="label">조퇴</span>${attCounts.조퇴}일</div>
-          </div>`}
-      </div>
-
-      <div class="report-section" id="dailyTestSection">
-        <h4>✏️ 데일리 테스트${avgScore !== null ? ` · 평균 ${avgScore}점` : ''}${groupAvgScore !== null ? ` · ${escapeHtml(levelOf(student.grade))} 평균 ${groupAvgScore}점` : ''}</h4>
-        ${studentTests.length === 0 ? `<div class="report-empty">기록된 데일리 테스트가 없어요.</div>` : buildScoreChartSVG(studentTests, groupAvgScore)}
-        ${testReports.length ? `
-          <div style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
-            ${testReports.map((t, i) => `
-              <div style="background:${i === 0 ? 'var(--brand-soft)' : 'var(--cream-alt)'}; border-radius:10px; padding:12px 14px;">
-                <div style="display:flex; justify-content:space-between; gap:8px; font-size:11.5px; color:var(--ink-soft); font-family:'Noto Sans KR',sans-serif; font-weight:600; margin-bottom:6px;">
-                  <span>📝 선생님 분석 · ${t.date.replace(/-/g,'.')}</span><span>${t.total ? `${t.correct}/${t.total}` : ''} · ${t.score}점</span>
-                </div>
-                <div style="white-space:pre-line; font-size:13.5px; line-height:1.65; color:var(--ink); font-family:'Noto Sans KR',sans-serif; font-weight:500;">${escapeHtml(t.parentReport)}</div>
-              </div>`).join('')}
-          </div>` : ''}
-      </div>
-
       <div class="report-section" id="hwChecklistSection">
-        <h4>✅ 숙제 체크리스트${visibleHomework.length ? ` · ${visibleHomework.filter(a => (a.doneBy||[]).includes(student.id)).length}/${visibleHomework.length} 완료` : ''}</h4>
-        <p style="font-size:12.5px; color:var(--ink-soft); margin-bottom:10px; font-family:'Noto Sans KR',sans-serif; font-weight:500;">선생님이 내주신 숙제예요. 다 풀었으면 체크해주세요! 체크한 숙제는 다음날부터 목록에서 사라져요.</p>
+        <h4>✅ 숙제${visibleHomework.length ? ` · ${visibleHomework.filter(a => (a.doneBy||[]).includes(student.id)).length}/${visibleHomework.length} 완료` : ''}</h4>
+        <p class="rsec-note">선생님이 내주신 숙제예요. 다 풀었으면 체크해주세요! 체크한 숙제는 다음날부터 목록에서 사라져요.</p>
         <div id="hwChecklistArea">
           ${visibleHomework.length === 0 ? `<div class="report-empty">지금 할 숙제가 없어요. 👍</div>` : visibleHomework.map(a => {
             const done = (a.doneBy || []).includes(student.id);
@@ -1098,58 +1073,63 @@ function renderReport(data, student){
 
       <div class="report-section" id="conceptQuizSection">
         <h4>🧩 개념빈칸 테스트</h4>
-        <p style="font-size:12.5px; color:var(--ink-soft); margin-bottom:12px; font-family:'Noto Sans KR',sans-serif; font-weight:500;">수업 전 오늘의 개념을 빈칸채우기로 확인해봐요. 보기를 고르면 바로 정답을 알려줘요.</p>
+        <p class="rsec-note">수업 전 오늘의 개념을 빈칸채우기로 확인해봐요. 보기를 고르면 바로 정답을 알려줘요.</p>
         <div id="conceptQuizArea">${renderConceptQuizDashboard(student, data)}</div>
       </div>
 
+      <div class="report-section" id="dailyTestSection">
+        <h4>✏️ 데일리 테스트${avgScore !== null ? ` · 평균 ${avgScore}점` : ''}${groupAvgScore !== null ? ` · ${escapeHtml(levelOf(student.grade))} 평균 ${groupAvgScore}점` : ''}</h4>
+        ${studentTests.length === 0 ? `<div class="report-empty">기록된 데일리 테스트가 없어요.</div>` : buildScoreChartSVG(studentTests, groupAvgScore)}
+        ${testReports.length ? `
+          <div style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
+            ${testReports.map((t, i) => `
+              <div style="background:${i === 0 ? 'var(--brand-soft)' : 'var(--cream-alt)'}; border-radius:10px; padding:12px 14px;">
+                <div style="display:flex; justify-content:space-between; gap:8px; font-size:11.5px; color:var(--ink-soft); font-family:'Noto Sans KR',sans-serif; font-weight:600; margin-bottom:6px;">
+                  <span>📝 선생님 분석 · ${t.date.replace(/-/g,'.')}</span><span>${t.total ? `${t.correct}/${t.total}` : ''} · ${t.score}점</span>
+                </div>
+                <div style="white-space:pre-line; font-size:13.5px; line-height:1.65; color:var(--ink); font-family:'Noto Sans KR',sans-serif; font-weight:500;">${escapeHtml(t.parentReport)}</div>
+              </div>`).join('')}
+          </div>` : ''}
+      </div>
+
+      <!-- 강점·보완·실수유형·최근오답은 모두 같은 오답 기록에서 나오는 얘기라 한 칸으로 합쳤어요 -->
+      <div class="report-section" id="weakSection">
+        <h4>📝 오답과 약점${weakUnits.length ? ` · 보완 ${weakUnits.length}단원` : ''}</h4>
+        ${(strongUnits.length || weakUnits.length || topCauses.length || recentMistakes.length) ? `
+          ${strongUnits.length ? `<div class="rsub">💪 잘하는 단원</div>
+            <ul class="report-list">${strongUnits.map(u => `<li class="strong-item">${escapeHtml(u)}</li>`).join('')}</ul>` : ''}
+          ${weakUnits.length ? `<div class="rsub">🌱 보완하면 좋은 단원</div>
+            <ul class="report-list">${weakUnits.map(u => `<li class="grow-item">${escapeHtml(u)} · 조금 더 연습하면 훨씬 좋아질 부분이에요</li>`).join('')}</ul>` : ''}
+          ${topCauses.length ? `<div class="rsub">🔎 자주 보이는 실수</div>
+            <ul class="report-list">${topCauses.map(([cause, cnt]) => `<li>${escapeHtml(cause)} <span style="color:var(--ink-soft); font-size:12px;">· ${cnt}회</span></li>`).join('')}</ul>` : ''}
+          ${recentMistakes.length ? `<div class="rsub">🗒 최근 틀린 문제</div>
+            <ul class="report-list">${recentMistakes.map(m => `<li>${m.date.replace(/-/g,'.')} · ${escapeHtml(m.unit)} · ${escapeHtml(m.cause)}${m.note ? ` <span style="color:var(--ink-soft); font-size:12px;">(${escapeHtml(m.note)})</span>` : ''}</li>`).join('')}</ul>` : ''}
+        ` : `<div class="report-empty">아직 쌓인 오답 기록이 없어요.</div>`}
+      </div>
+
       <div class="report-section" id="aiReportSection">
-        <h4>🧠 AI 학습 성향 분석 리포트</h4>
+        <h4>🧠 AI 학습 성향 분석</h4>
         ${renderAiReportSection(student, data)}
       </div>
 
-      <div class="report-section">
-        <h4>💪 강점 단원</h4>
-        ${strongUnits.length === 0
-          ? `<div class="report-empty">아직 강점으로 뽑을 만큼 데이터가 쌓이지 않았어요.</div>`
-          : `<ul class="report-list">${strongUnits.map(u => `<li class="strong-item">${escapeHtml(u)}</li>`).join('')}</ul>`}
-      </div>
-
-      <div class="report-section">
-        <h4>🌱 보완하면 좋은 부분</h4>
-        ${weakUnits.length === 0
-          ? `<div class="report-empty">지금까지는 특별히 보완이 필요한 단원이 없어요.</div>`
-          : `<ul class="report-list">${weakUnits.map(u => `<li class="grow-item">${escapeHtml(u)} · 조금 더 연습하면 훨씬 좋아질 부분이에요</li>`).join('')}</ul>`}
-      </div>
-
-      <div class="report-section">
-        <h4>🔎 자주 보이는 실수 유형</h4>
-        ${topCauses.length === 0
-          ? `<div class="report-empty">기록된 오답 원인이 없어요.</div>`
-          : `<ul class="report-list">${topCauses.map(([cause, cnt]) => `<li>${escapeHtml(cause)} <span style="color:var(--ink-soft); font-size:12px;">· ${cnt}회</span></li>`).join('')}</ul>`}
-      </div>
-
-      <div class="report-section">
-        <h4>📝 최근 오답 상세</h4>
-        ${recentMistakes.length === 0
-          ? `<div class="report-empty">기록된 오답이 없어요.</div>`
-          : `<ul class="report-list">${recentMistakes.map(m => `<li>${m.date.replace(/-/g,'.')} · ${escapeHtml(m.unit)} · ${escapeHtml(m.cause)}${m.note ? ` <span style="color:var(--ink-soft); font-size:12px;">(${escapeHtml(m.note)})</span>` : ''}</li>`).join('')}</ul>`}
-      </div>
-
-      ${isMiddle ? `
-      <div class="report-section">
-        <h4>🏫 다음 학교 시험 일정</h4>
-        ${!nextExamInfo
-          ? `<div class="report-empty">등록된 학교 시험 정보가 없어요.</div>`
-          : `<div class="report-grid">
-              <div><span class="label">시험명</span>${escapeHtml(nextExamInfo.examName || '-')}</div>
-              <div><span class="label">시험일</span>${nextExamInfo.examDate ? nextExamInfo.examDate.replace(/-/g,'.') : '-'}</div>
-              <div style="grid-column:1/-1;"><span class="label">시험범위</span>${escapeHtml(nextExamInfo.examRange || '-')}</div>
-              ${nextExamInfo.note ? `<div style="grid-column:1/-1;"><span class="label">특이사항</span>${escapeHtml(nextExamInfo.note)}</div>` : ''}
-            </div>`}
-      </div>` : ''}
-
-      <div class="report-section" style="margin-bottom:0;">
-        <h4>💬 선생님 한마디</h4>
+      <!-- 진도·시험일정·선생님 한마디는 다 "학원에서 알려드리는 것"이라 묶었어요 -->
+      <div class="report-section" id="newsSection" style="margin-bottom:0;">
+        <h4>🏫 학원 소식</h4>
+        <div class="rsub">📘 진도 현황</div>
+        <div class="report-grid">
+          ${progressRows.map(r => `<div><span class="label">${r.label}</span>${escapeHtml(r.value)}</div>`).join('')}
+        </div>
+        ${isMiddle ? `
+          <div class="rsub">📅 다음 학교 시험</div>
+          ${!nextExamInfo
+            ? `<div class="report-empty">등록된 학교 시험 정보가 없어요.</div>`
+            : `<div class="report-grid">
+                <div><span class="label">시험명</span>${escapeHtml(nextExamInfo.examName || '-')}</div>
+                <div><span class="label">시험일</span>${nextExamInfo.examDate ? nextExamInfo.examDate.replace(/-/g,'.') : '-'}</div>
+                <div style="grid-column:1/-1;"><span class="label">시험범위</span>${escapeHtml(nextExamInfo.examRange || '-')}</div>
+                ${nextExamInfo.note ? `<div style="grid-column:1/-1;"><span class="label">특이사항</span>${escapeHtml(nextExamInfo.note)}</div>` : ''}
+              </div>`}` : ''}
+        <div class="rsub">💬 선생님 한마디</div>
         <div class="comment-box">${comment ? escapeHtml(comment) : '아직 남겨주신 코멘트가 없어요.'}</div>
       </div>
     </div>
